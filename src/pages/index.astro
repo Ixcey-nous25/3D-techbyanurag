@@ -1,5 +1,6 @@
 ---
 import VulnCanvas from '../components/VulnCanvas.astro';
+import SiteHeader from '../components/SiteHeader.astro';
 import '../styles/global.css';
 ---
 
@@ -15,101 +16,23 @@ import '../styles/global.css';
     />
     <meta
       name="description"
-      content="Explore an interactive 3D graph of vulnerability classes and severity."
+      content="Explore interactive, local-only 3D walkthroughs of browser and computer security vulnerabilities."
     />
     <link rel="canonical" href="https://visualize.techbyanurag.me/" />
-    <title>Vulnerability Graph — 3D TechbyAnurag</title>
+    <title>Vulnerability Breakdowns — 3D TechbyAnurag</title>
   </head>
   <body class="bg-[#050807] text-slate-100 antialiased">
     <main class="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-4 py-8 sm:px-6 sm:py-12">
-      <header class="sticky top-0 z-50 -mx-4 mb-8 border-b border-slate-800 bg-[#050807]/95 px-4 backdrop-blur-md sm:-mx-6 sm:px-6">
-        <div class="mx-auto flex max-w-6xl items-center justify-between py-3">
-          <a
-            href="https://techbyanurag.me/"
-            class="font-mono text-xs text-emerald-300 transition hover:text-emerald-200"
-          >
-            &larr; Anurag.Network
-          </a>
-          <nav class="hidden items-center gap-2 md:flex" aria-label="Site navigation">
-            <a
-              href="https://techbyanurag.me/"
-              class="rounded-md px-3 py-2 font-mono text-xs text-slate-300 transition hover:bg-slate-800 hover:text-emerald-300"
-            >
-              Portfolio
-            </a>
-            <a
-              href="https://visualize.techbyanurag.me/"
-              class="rounded-md px-3 py-2 font-mono text-xs text-slate-300 transition hover:bg-slate-800 hover:text-emerald-300"
-            >
-              Visualizations
-            </a>
-            <a
-              href="https://notes.techbyanurag.me/"
-              class="rounded-md px-3 py-2 font-mono text-xs text-slate-300 transition hover:bg-slate-800 hover:text-emerald-300"
-            >
-              Notes
-            </a>
-          </nav>
-          <button
-            id="nav-toggle"
-            type="button"
-            class="inline-flex items-center justify-center rounded-md p-2 text-slate-300 transition hover:bg-slate-800 md:hidden"
-            aria-label="Toggle navigation menu"
-            aria-controls="nav-mobile"
-            aria-expanded="false"
-          >
-            <svg
-              class="h-5 w-5"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-          </button>
-        </div>
-        <nav
-          id="nav-mobile"
-          class="hidden border-t border-slate-800 pb-3 pt-2 md:hidden"
-          aria-label="Mobile navigation"
-        >
-          <a
-            href="https://techbyanurag.me/"
-            class="block rounded-md px-3 py-2 font-mono text-sm text-slate-300 transition hover:bg-slate-800 hover:text-emerald-300"
-          >
-            Portfolio
-          </a>
-          <a
-            href="https://visualize.techbyanurag.me/"
-            class="block rounded-md px-3 py-2 font-mono text-sm text-slate-300 transition hover:bg-slate-800 hover:text-emerald-300"
-          >
-            Visualizations
-          </a>
-          <a
-            href="https://notes.techbyanurag.me/"
-            class="block rounded-md px-3 py-2 font-mono text-sm text-slate-300 transition hover:bg-slate-800 hover:text-emerald-300"
-          >
-            Notes
-          </a>
-        </nav>
-      </header>
-      <button
-        id="nav-backdrop"
-        type="button"
-        class="fixed inset-0 z-40 hidden bg-black/50 md:hidden"
-        aria-label="Close navigation menu"
-      ></button>
+      <SiteHeader />
 
       <section class="mb-8 sm:mb-12">
         <p class="mt-8 font-mono text-xs text-emerald-400">// interactive security research</p>
         <h1 class="mt-2 text-3xl font-semibold tracking-tight sm:text-5xl">
-          Vulnerability <span class="text-emerald-300">graph</span>
+          Vulnerability <span class="text-emerald-300">breakdowns</span>
         </h1>
         <p class="mt-4 max-w-2xl text-sm text-slate-400 sm:text-base">
-          Explore how vulnerability classes connect. Drag or use the controls to orbit,
-          scroll or pinch to zoom, and select a node to inspect its classification.
+          Trace DOM-based XSS, IDOR/BOLA, and CSRF through a miniature attacker, browser,
+          API, and database setup. Orbit, zoom, or select a device to inspect each step.
         </p>
       </section>
 

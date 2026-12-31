@@ -1,119 +1,149 @@
 ---
-// DEMO_DATA: Replace these sample graph presets with reviewed visualization data.
-const demoPresets = [
-  {
-    id: 'authorization',
-    label: 'API authorization',
-    nodes: [
-      { id: 'auth', label: 'Auth checks', severity: 'critical', description: 'Authentication is not consistently enforced at every API boundary.' },
-      { id: 'idor', label: 'Object access', severity: 'high', description: 'Object-level authorization is missing from selected resource paths.' },
-      { id: 'roles', label: 'Role mapping', severity: 'high', description: 'Role claims are mapped to permissions without a consistent policy check.' },
-      { id: 'session', label: 'Session expiry', severity: 'medium', description: 'Session invalidation does not reliably follow sensitive account changes.' },
-      { id: 'workflow', label: 'Workflow state', severity: 'medium', description: 'A state transition can be reached without the expected prior step.' },
-      { id: 'audit', label: 'Audit trail', severity: 'low', description: 'Security-relevant actions do not consistently create an audit record.' },
-    ],
-  },
-  {
-    id: 'identity',
-    label: 'Federated identity',
-    nodes: [
-      { id: 'saml', label: 'Assertion trust', severity: 'critical', description: 'Federated assertions are not fully validated before acceptance.' },
-      { id: 'claims', label: 'Claim mapping', severity: 'high', description: 'Identity claims can be mapped to a broader account than intended.' },
-      { id: 'mfa', label: 'Step-up checks', severity: 'high', description: 'Sensitive actions do not consistently require a fresh authentication check.' },
-      { id: 'logout', label: 'Session logout', severity: 'medium', description: 'Single sign-out does not invalidate every active local session.' },
-      { id: 'provision', label: 'Provisioning', severity: 'low', description: 'Deprovisioned identities can remain in downstream access lists.' },
-    ],
-  },
-  {
-    id: 'api-surface',
-    label: 'API exposure',
-    nodes: [
-      { id: 'ssrf', label: 'Outbound requests', severity: 'high', description: 'A server-side request path can reach destinations outside its intended scope.' },
-      { id: 'schema', label: 'Mass assignment', severity: 'high', description: 'Unexpected request fields can influence protected object properties.' },
-      { id: 'xss', label: 'Stored content', severity: 'medium', description: 'User-submitted content needs safe encoding at every rendering boundary.' },
-      { id: 'rate', label: 'Request limits', severity: 'low', description: 'Rate limits should be consistent across aliases and API versions.' },
-      { id: 'errors', label: 'Error responses', severity: 'low', description: 'Error messages can reveal implementation details not needed by clients.' },
-      { id: 'inventory', label: 'Endpoint inventory', severity: 'medium', description: 'Unmaintained API versions can keep obsolete functionality exposed.' },
-    ],
-  },
-];
-
-const severityStyles = {
-  critical: 'bg-red-400',
-  high: 'bg-amber-400',
-  medium: 'bg-cyan-400',
-  low: 'bg-emerald-400',
-} as const;
+import { vulnerabilityScenarios } from '../data/vulnerability-scenarios';
 ---
 
 <section
-  id="vuln-canvas-wrap"
-  class="relative h-[min(68vh,620px)] min-h-[360px] w-full overflow-hidden rounded-xl border border-slate-800 bg-[#0a0f0d]"
-  aria-label="Interactive vulnerability graph"
+  id="vuln-simulation"
+  class="grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(19rem,0.85fr)]"
 >
-  <div class="absolute right-3 top-3 z-10 sm:right-4 sm:top-4">
-    <label for="vuln-preset" class="sr-only">Choose a visualization preset</label>
-    <select
-      id="vuln-preset"
-      class="max-w-40 rounded-md border border-slate-700 bg-[#050807]/95 px-2 py-1.5 font-mono text-[10px] text-slate-200 outline-none focus:border-emerald-400 sm:max-w-none sm:text-xs"
+  <div class="min-w-0 space-y-3">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <label class="grid gap-1 font-mono text-xs text-slate-400" for="scenario-select">
+        Vulnerability scenario
+        <select
+          id="scenario-select"
+          class="min-w-52 rounded-md border border-slate-700 bg-[#050807] px-3 py-2 text-sm text-slate-100 outline-none focus:border-emerald-400"
+        >
+          {vulnerabilityScenarios.map((scenario) => (
+            <option value={scenario.id}>{scenario.label}</option>
+          ))}
+        </select>
+      </label>
+      <button
+        id="mode-toggle"
+        type="button"
+        aria-pressed="false"
+        class="rounded-md border border-red-400/50 bg-red-400/10 px-3 py-2 font-mono text-xs text-red-300 transition hover:bg-red-400/20"
+      >
+        Mode: Vulnerable
+      </button>
+    </div>
+
+    <div
+      id="vuln-canvas-wrap"
+      class="relative h-[min(58vh,560px)] min-h-[380px] w-full overflow-hidden rounded-xl border border-slate-800 bg-[#090e12]"
+      aria-label="Interactive miniature client and server environment"
     >
-      {demoPresets.map((preset) => <option value={preset.id}>{preset.label}</option>)}
-    </select>
-  </div>
-  <canvas
-    id="vuln-canvas"
-    class="block h-full w-full touch-none cursor-grab"
-    data-presets={JSON.stringify(demoPresets)}
-    tabindex="0"
-    aria-label="3D vulnerability graph. Use arrow keys to navigate nodes, Enter to select, and Escape to clear selection."
-    aria-describedby="vuln-instructions vuln-tooltip"
-  >
-    Interactive vulnerability graph. Refer to the node classifications below.
-  </canvas>
+      <canvas
+        id="vuln-canvas"
+        class="block h-full w-full touch-none cursor-grab"
+        tabindex="0"
+        aria-label="3D browser vulnerability simulation. Drag to orbit, scroll or pinch to zoom, right-drag to pan, and click a device to inspect its role."
+        aria-describedby="canvas-instructions"
+      >
+        Interactive 3D browser vulnerability simulation. Use the controls and breakdown panel for equivalent information.
+      </canvas>
+      <p
+        id="canvas-instructions"
+        class="pointer-events-none absolute left-3 top-3 max-w-[calc(100%-1.5rem)] rounded bg-[#050807]/85 px-2 py-1 font-mono text-[10px] text-slate-400 sm:left-4 sm:top-4 sm:text-xs"
+      >
+        Drag to orbit · right-drag to pan · scroll or pinch to zoom · click a device
+      </p>
+      <p
+        id="flow-status"
+        class="pointer-events-none absolute bottom-3 left-3 rounded bg-[#050807]/85 px-2 py-1 font-mono text-[10px] text-emerald-300 sm:bottom-4 sm:left-4 sm:text-xs"
+        role="status"
+        aria-live="polite"
+      >
+        Simulated packet flow only. No requests are sent.
+      </p>
+      <div class="pointer-events-none absolute bottom-3 right-3 flex gap-3 rounded bg-[#050807]/85 px-2 py-1.5 sm:bottom-4 sm:right-4">
+        <span class="inline-flex items-center gap-1.5 font-mono text-[10px] text-red-300">
+          <span class="h-2 w-2 rounded-full bg-red-400" aria-hidden="true"></span>
+          vulnerable
+        </span>
+        <span class="inline-flex items-center gap-1.5 font-mono text-[10px] text-emerald-300">
+          <span class="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true"></span>
+          patched
+        </span>
+      </div>
+    </div>
 
-  <p
-    id="vuln-instructions"
-    class="pointer-events-none absolute left-3 top-3 max-w-[calc(100%-1.5rem)] rounded bg-[#050807]/80 px-2 py-1 font-mono text-[10px] text-slate-400 sm:left-4 sm:top-4 sm:text-xs"
-  >
-    Drag to orbit · scroll or pinch to zoom · select a node for details
-  </p>
-
-  <div class="pointer-events-none absolute bottom-3 left-3 flex flex-wrap gap-x-3 gap-y-1 rounded bg-[#050807]/80 px-2 py-1.5 sm:bottom-4 sm:left-4 sm:gap-3">
-    {Object.entries(severityStyles).map(([name, color]) => (
-      <span class="inline-flex items-center gap-1.5 font-mono text-[10px] text-slate-400 sm:text-[11px]">
-        <span class={`h-2 w-2 rounded-full ${color}`} aria-hidden="true"></span>
-        {name}
-      </span>
-    ))}
+    <div class="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950/70 p-2">
+      <button
+        id="prev-step"
+        type="button"
+        class="rounded-md px-3 py-2 font-mono text-xs text-slate-300 transition hover:bg-slate-800"
+        aria-label="Previous scenario step"
+      >
+        Prev
+      </button>
+      <p id="step-count" class="min-w-0 text-center font-mono text-[10px] text-slate-400 sm:text-xs" aria-live="polite"></p>
+      <button
+        id="play-pause"
+        type="button"
+        class="rounded-md px-3 py-2 font-mono text-xs text-slate-300 transition hover:bg-slate-800"
+        aria-pressed="false"
+      >
+        Play
+      </button>
+      <button
+        id="next-step"
+        type="button"
+        class="rounded-md px-3 py-2 font-mono text-xs text-slate-300 transition hover:bg-slate-800"
+        aria-label="Next scenario step"
+      >
+        Next
+      </button>
+    </div>
   </div>
 
-  <div
-    id="vuln-tooltip"
-    class="pointer-events-none absolute z-10 hidden max-w-[calc(100%-1.5rem)] -translate-x-1/2 -translate-y-full rounded-md border border-emerald-500/40 bg-[#050807]/95 px-3 py-1.5 font-mono text-xs text-emerald-300 shadow-lg"
-    role="status"
-    aria-live="polite"
-  >
-  </div>
+  <aside class="flex min-w-0 flex-col gap-4 rounded-xl border border-slate-800 bg-slate-950/80 p-4 sm:p-5">
+    <div>
+      <p id="step-stage" class="font-mono text-[11px] uppercase tracking-wider text-emerald-300"></p>
+      <h2 id="step-title" class="mt-2 text-xl font-semibold text-slate-100" aria-live="polite"></h2>
+      <p id="step-explanation" class="mt-2 text-sm leading-relaxed text-slate-300"></p>
+    </div>
+
+    <div class="min-w-0">
+      <p id="code-mode" class="mb-1 font-mono text-[10px] uppercase tracking-wider text-slate-500"></p>
+      <pre class="max-h-44 overflow-auto rounded-lg border border-slate-800 bg-[#050807] p-3 text-xs leading-relaxed text-slate-200"><code id="step-code"></code></pre>
+    </div>
+
+    <div class="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3">
+      <p class="font-mono text-[10px] uppercase tracking-wider text-emerald-300">Security takeaway</p>
+      <p id="step-takeaway" class="mt-1 text-sm leading-relaxed text-slate-300"></p>
+    </div>
+
+    <div class="mt-auto border-t border-slate-800 pt-3">
+      <p class="font-mono text-[10px] uppercase tracking-wider text-slate-500">Selected device</p>
+      <h3 id="device-title" class="mt-1 font-semibold text-slate-100">Select a device</h3>
+      <p id="device-role" class="mt-1 text-sm leading-relaxed text-slate-400">
+        Click a miniature device to see its role in the current scenario.
+      </p>
+    </div>
+  </aside>
 </section>
 
 <script>
   const wrap = document.getElementById('vuln-canvas-wrap');
   const canvas = document.getElementById('vuln-canvas') as HTMLCanvasElement | null;
-  const tooltip = document.getElementById('vuln-tooltip');
-  const selector = document.getElementById('vuln-preset') as HTMLSelectElement | null;
+  const root = document.getElementById('vuln-simulation');
+  const flowStatus = document.getElementById('flow-status');
 
-  if (wrap && canvas && tooltip && selector) {
-    const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return;
-      observer.disconnect();
-      void import('../scripts/vuln-canvas')
-        .then(({ mountVulnCanvas }) => mountVulnCanvas(wrap, canvas, tooltip, selector))
-        .catch((error: unknown) => {
-          console.error('Unable to load the vulnerability graph.', error);
-          tooltip.textContent = 'Visualization failed to load.';
-          tooltip.classList.remove('hidden');
-        });
-    }, { rootMargin: '200px' });
-    observer.observe(wrap);
+  if (!wrap || !canvas || !root || !flowStatus) {
+    throw new Error('The vulnerability simulation markup is incomplete.');
   }
+
+  const observer = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    observer.disconnect();
+    void import('../scripts/vuln-canvas')
+      .then(({ mountVulnerabilitySimulation }) => mountVulnerabilitySimulation(root, wrap, canvas))
+      .catch((error: unknown) => {
+        console.error('Unable to load the vulnerability simulation.', error);
+        flowStatus.textContent = 'Visualization failed to load.';
+      });
+  }, { rootMargin: '200px' });
+  observer.observe(wrap);
 </script>

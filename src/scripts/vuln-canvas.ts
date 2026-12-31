@@ -1,496 +1,699 @@
 import {
   AmbientLight,
+  BoxGeometry,
   BufferGeometry,
   Color,
+  CylinderGeometry,
   DirectionalLight,
   Group,
-  IcosahedronGeometry,
-  InstancedMesh,
+  Line,
   LineBasicMaterial,
-  LineSegments,
-  Matrix4,
+  Material,
+  Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
+  Object3D,
+  OctahedronGeometry,
   PerspectiveCamera,
+  PlaneGeometry,
   Raycaster,
   Scene,
+  SphereGeometry,
+  TorusGeometry,
   Vector2,
   Vector3,
   WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import {
+  vulnerabilityScenarios,
+  type DeviceId,
+  type ScenarioStep,
+  type VulnerabilityScenario,
+} from '../data/vulnerability-scenarios';
 
-type Severity = 'critical' | 'high' | 'medium' | 'low';
-
-interface VulnerabilityNode {
-  id: string;
-  label: string;
-  severity: Severity;
-  description: string;
-}
-
-interface GraphPreset {
-  id: string;
-  label: string;
-  nodes: VulnerabilityNode[];
-}
-
-const MAX_NODES = 32;
-const MAX_PRESETS = 3;
-const MAX_LABEL_LENGTH = 80;
-const MAX_DESCRIPTION_LENGTH = 240;
 const MAX_FPS = 30;
-const severityColors: Record<Severity, number> = {
-  critical: 0xf87171,
-  high: 0xfbbf24,
-  medium: 0x22d3ee,
-  low: 0x34d399,
+const MAX_PIXEL_RATIO = 1.5;
+
+const deviceLabels: Record<DeviceId, string> = {
+  attacker: 'Attacker laptop / terminal',
+  victim: 'Victim browser / PC',
+  server: 'Web server / API',
+  database: 'Database',
 };
 
-function isSeverity(value: unknown): value is Severity {
-  return (
-    typeof value === 'string' &&
-    Object.prototype.hasOwnProperty.call(severityColors, value)
-  );
+const devicePositions: Record<DeviceId, number> = {
+  attacker: -2.7,
+  victim: -0.9,
+  server: 0.9,
+  database: 2.7,
+};
+
+function isDeviceId(value: unknown): value is DeviceId {
+  return value === 'attacker' || value === 'victim' || value === 'server' || value === 'database';
 }
 
-function validateNodes(value: unknown): VulnerabilityNode[] {
-  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_NODES) {
-    throw new Error(`Graph data must contain between 1 and ${MAX_NODES} nodes.`);
-  }
-
-  const ids = new Set<string>();
-  return value.map((entry: unknown, index: number) => {
-    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
-      throw new Error(`Graph node ${index + 1} must be an object.`);
-    }
-
-    const record = entry as Record<string, unknown>;
-    const allowedKeys = ['id', 'label', 'severity', 'description'];
-    if (
-      Object.keys(record).some((key) => !allowedKeys.includes(key)) ||
-      !allowedKeys.every((key) => Object.prototype.hasOwnProperty.call(record, key))
-    ) {
-      throw new Error(`Graph node ${index + 1} has an invalid shape.`);
-    }
-
-    const { id, label, severity, description } = record;
-    if (
-      typeof id !== 'string' ||
-      !/^[a-z0-9][a-z0-9_-]{0,39}$/i.test(id) ||
-      ids.has(id)
-    ) {
-      throw new Error(`Graph node ${index + 1} has an invalid or duplicate ID.`);
-    }
-    if (
-      typeof label !== 'string' ||
-      label.trim().length === 0 ||
-      label.length > MAX_LABEL_LENGTH ||
-      /[\u0000-\u001f\u007f]/.test(label)
-    ) {
-      throw new Error(`Graph node ${index + 1} has an invalid label.`);
-    }
-    if (!isSeverity(severity)) {
-      throw new Error(`Graph node ${index + 1} has an invalid severity.`);
-    }
-    if (
-      typeof description !== 'string' ||
-      description.trim().length === 0 ||
-      description.length > MAX_DESCRIPTION_LENGTH ||
-      /[\u0000-\u001f\u007f]/.test(description)
-    ) {
-      throw new Error(`Graph node ${index + 1} has an invalid description.`);
-    }
-
-    ids.add(id);
-    return { id, label: label.trim(), severity, description: description.trim() };
-  });
-}
-
-function parsePresets(raw: string): GraphPreset[] {
-  const parsed: unknown = JSON.parse(raw);
-  if (!Array.isArray(parsed) || parsed.length < 2 || parsed.length > MAX_PRESETS) {
-    throw new Error(`Graph data must contain between 2 and ${MAX_PRESETS} presets.`);
-  }
-
-  const ids = new Set<string>();
-  return parsed.map((entry: unknown, index: number) => {
-    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
-      throw new Error(`Graph preset ${index + 1} must be an object.`);
-    }
-
-    const record = entry as Record<string, unknown>;
-    const allowedKeys = ['id', 'label', 'nodes'];
-    if (
-      Object.keys(record).some((key) => !allowedKeys.includes(key)) ||
-      !allowedKeys.every((key) => Object.prototype.hasOwnProperty.call(record, key))
-    ) {
-      throw new Error(`Graph preset ${index + 1} has an invalid shape.`);
-    }
-
-    const { id, label, nodes } = record;
-    if (
-      typeof id !== 'string' ||
-      !/^[a-z0-9][a-z0-9_-]{0,39}$/i.test(id) ||
-      ids.has(id)
-    ) {
-      throw new Error(`Graph preset ${index + 1} has an invalid or duplicate ID.`);
-    }
-    if (
-      typeof label !== 'string' ||
-      label.trim().length === 0 ||
-      label.length > 50 ||
-      /[\u0000-\u001f\u007f]/.test(label)
-    ) {
-      throw new Error(`Graph preset ${index + 1} has an invalid label.`);
-    }
-
-    ids.add(id);
-    return { id, label: label.trim(), nodes: validateNodes(nodes) };
-  });
-}
-
-export function mountVulnCanvas(
+export function mountVulnerabilitySimulation(
+  root: HTMLElement,
   wrap: HTMLElement,
   canvas: HTMLCanvasElement,
-  tooltip: HTMLElement,
-  selector: HTMLSelectElement,
-) {
-  let presets: GraphPreset[];
-  let activePreset: GraphPreset;
-  try {
-    presets = parsePresets(canvas.dataset.presets ?? '');
-    const selectedPreset = presets.find((preset) => preset.id === selector.value);
-    if (!selectedPreset) throw new Error('The selected graph preset is not available.');
-    activePreset = selectedPreset;
-  } catch (error) {
-    console.error('Unable to render the vulnerability graph: invalid preset data.', error);
-    tooltip.textContent = 'Visualization unavailable: invalid graph data.';
-    tooltip.classList.remove('hidden');
-    return;
+): void {
+  function requireElement<T extends Element>(id: string): T {
+    const element = root.querySelector<T>(`#${id}`);
+    if (!element) throw new Error(`The vulnerability breakdown control #${id} is missing.`);
+    return element;
   }
 
-  let nodes = activePreset.nodes;
+  const selector = requireElement<HTMLSelectElement>('scenario-select');
+  const modeToggle = requireElement<HTMLButtonElement>('mode-toggle');
+  const previousButton = requireElement<HTMLButtonElement>('prev-step');
+  const playButton = requireElement<HTMLButtonElement>('play-pause');
+  const nextButton = requireElement<HTMLButtonElement>('next-step');
+  const flowStatus = requireElement<HTMLElement>('flow-status');
+  const stageLabel = requireElement<HTMLElement>('step-stage');
+  const stepTitle = requireElement<HTMLElement>('step-title');
+  const explanation = requireElement<HTMLElement>('step-explanation');
+  const codeMode = requireElement<HTMLElement>('code-mode');
+  const code = requireElement<HTMLElement>('step-code');
+  const takeaway = requireElement<HTMLElement>('step-takeaway');
+  const stepCount = requireElement<HTMLElement>('step-count');
+  const deviceTitle = requireElement<HTMLElement>('device-title');
+  const deviceRole = requireElement<HTMLElement>('device-role');
+
+  const initialScenario = vulnerabilityScenarios.find((scenario) => scenario.id === selector.value);
+  if (!initialScenario) throw new Error('The selected vulnerability scenario is unavailable.');
+
   const scene = new Scene();
-  const camera = new PerspectiveCamera(55, 1, 0.1, 100);
-  camera.position.set(0, 0, 9);
+  scene.background = new Color(0x090e12);
+  const camera = new PerspectiveCamera(38, 1, 0.1, 60);
+  camera.position.set(0, 6.2, 12.5);
 
-  const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
+  const renderer = new WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: 'low-power',
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
+
   const controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.set(0, 0.8, 0);
   controls.enableDamping = true;
-  controls.dampingFactor = 0.08;
-  controls.minDistance = 5;
-  controls.maxDistance = 16;
+  controls.dampingFactor = 0.075;
+  controls.enablePan = true;
+  controls.screenSpacePanning = true;
+  controls.minDistance = 8;
+  controls.maxDistance = 22;
+  controls.minPolarAngle = 0.22;
+  controls.maxPolarAngle = Math.PI * 0.48;
   controls.rotateSpeed = 0.7;
-  controls.zoomSpeed = 0.7;
+  controls.zoomSpeed = 0.75;
+  controls.panSpeed = 0.7;
 
-  const group = new Group();
-  scene.add(group);
-
-  const geometry = new IcosahedronGeometry(0.42, 2);
-  const material = new MeshStandardMaterial({
-    roughness: 0.35,
-    emissive: 0xffffff,
-    emissiveIntensity: 0.55,
-  });
-  const nodeMesh = new InstancedMesh(geometry, material, MAX_NODES);
-  nodeMesh.count = nodes.length;
-  nodeMesh.frustumCulled = true;
-
-  let positions: Vector3[] = [];
-  let baseColors: Color[] = [];
-  const transform = new Matrix4();
-  const point = new Vector3();
-  group.add(nodeMesh);
-
-  const connectionMaterial = new LineBasicMaterial({
-    color: 0x34d399,
-    transparent: true,
-    opacity: 0.22,
-  });
-  let connectionGeometry = new BufferGeometry();
-  let connections = new LineSegments(connectionGeometry, connectionMaterial);
-  group.add(connections);
-
-  scene.add(new AmbientLight(0xffffff, 0.5));
-  const keyLight = new DirectionalLight(0x34d399, 1.6);
-  keyLight.position.set(4, 6, 8);
+  scene.add(new AmbientLight(0xffffff, 1.7));
+  const keyLight = new DirectionalLight(0xd9f4ff, 2.1);
+  keyLight.position.set(-4, 8, 7);
   scene.add(keyLight);
+  const fillLight = new DirectionalLight(0x10b981, 1.15);
+  fillLight.position.set(5, 3, -5);
+  scene.add(fillLight);
+
+  const geometries = new Set<BufferGeometry>();
+  const materials = new Set<Material>();
+  const dynamicGeometries = new Set<BufferGeometry>();
+  const dynamicMaterials = new Set<Material>();
+  const deviceGroups = new Map<DeviceId, Group>();
+  const deviceMaterials = new Map<DeviceId, Set<MeshStandardMaterial>>();
+  const baseEmissives = new Map<MeshStandardMaterial, { color: number; intensity: number }>();
+  const flowGroup = new Group();
+  scene.add(flowGroup);
+
+  function addMesh(
+    parent: Object3D,
+    geometry: BufferGeometry,
+    material: Material,
+    position: [number, number, number],
+    deviceId?: DeviceId,
+  ): Mesh {
+    geometries.add(geometry);
+    materials.add(material);
+    const mesh = new Mesh(geometry, material);
+    mesh.position.set(...position);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    parent.add(mesh);
+
+    if (deviceId && material instanceof MeshStandardMaterial) {
+      const set = deviceMaterials.get(deviceId) ?? new Set<MeshStandardMaterial>();
+      set.add(material);
+      deviceMaterials.set(deviceId, set);
+      baseEmissives.set(material, {
+        color: material.emissive.getHex(),
+        intensity: material.emissiveIntensity,
+      });
+    }
+
+    return mesh;
+  }
+
+  function addBox(
+    parent: Object3D,
+    size: [number, number, number],
+    color: number,
+    position: [number, number, number],
+    deviceId?: DeviceId,
+    emissive = 0x000000,
+  ): Mesh {
+    return addMesh(
+      parent,
+      new BoxGeometry(...size),
+      new MeshStandardMaterial({
+        color,
+        metalness: 0.38,
+        roughness: 0.43,
+        emissive,
+        emissiveIntensity: emissive ? 0.35 : 0,
+      }),
+      position,
+      deviceId,
+    );
+  }
+
+  function addScreen(
+    parent: Object3D,
+    width: number,
+    height: number,
+    position: [number, number, number],
+    color: number,
+    deviceId: DeviceId,
+  ): void {
+    addMesh(
+      parent,
+      new BoxGeometry(width, height, 0.025),
+      new MeshBasicMaterial({ color }),
+      position,
+      deviceId,
+    );
+  }
+
+  function addDevice(id: DeviceId): Group {
+    const group = new Group();
+    group.position.x = devicePositions[id];
+    group.userData.deviceId = id;
+    deviceGroups.set(id, group);
+    scene.add(group);
+    return group;
+  }
+
+  function createVictimPc(): void {
+    const id: DeviceId = 'victim';
+    const group = addDevice(id);
+    const monitor = new Group();
+    monitor.position.set(0, 1.15, 0);
+    group.add(monitor);
+
+    addBox(monitor, [1.58, 1.03, 0.13], 0x263645, [0, 0, 0], id);
+    addScreen(monitor, 1.39, 0.83, [0, 0.015, 0.08], 0x071a22, id);
+    addBox(monitor, [0.83, 0.045, 0.012], 0x34d399, [-0.16, 0.28, 0.101], id, 0x10b981);
+    addBox(monitor, [1.04, 0.035, 0.012], 0x60a5fa, [-0.04, 0.15, 0.101], id, 0x2563eb);
+    addBox(monitor, [0.72, 0.035, 0.012], 0x22c55e, [-0.19, 0.03, 0.101], id, 0x16a34a);
+    addBox(monitor, [0.92, 0.035, 0.012], 0x38bdf8, [-0.09, -0.09, 0.101], id, 0x0284c7);
+    addBox(group, [0.18, 0.42, 0.18], 0x536273, [0, 0.58, 0], id);
+    addBox(group, [0.95, 0.08, 0.42], 0x536273, [0, 0.31, 0.02], id);
+    addBox(group, [1.18, 0.09, 0.58], 0x273747, [0, 0.09, 0.57], id);
+    for (let row = 0; row < 3; row += 1) {
+      addBox(group, [0.87, 0.018, 0.018], 0x94a3b8, [0, 0.146, 0.39 + row * 0.12], id);
+    }
+  }
+
+  function createAttackerLaptop(): void {
+    const id: DeviceId = 'attacker';
+    const group = addDevice(id);
+    addBox(group, [1.42, 0.12, 0.88], 0x35485a, [0, 0.15, 0.14], id);
+
+    const display = new Group();
+    display.position.set(0, 0.57, -0.32);
+    display.rotation.x = -0.2;
+    group.add(display);
+    addBox(display, [1.36, 0.88, 0.09], 0x334155, [0, 0, 0], id);
+    addScreen(display, 1.18, 0.7, [0, 0, 0.057], 0x03140d, id);
+    addBox(display, [0.86, 0.045, 0.012], 0x34d399, [-0.1, 0.23, 0.073], id, 0x10b981);
+    addBox(display, [0.68, 0.035, 0.012], 0x22c55e, [-0.19, 0.1, 0.073], id, 0x16a34a);
+    addBox(display, [0.95, 0.035, 0.012], 0x4ade80, [-0.05, -0.03, 0.073], id, 0x22c55e);
+    addBox(display, [0.59, 0.035, 0.012], 0x86efac, [-0.22, -0.16, 0.073], id, 0x4ade80);
+
+    for (let row = 0; row < 3; row += 1) {
+      addBox(group, [1.02, 0.018, 0.02], 0x94a3b8, [0, 0.218, 0.01 + row * 0.13], id);
+    }
+    addBox(group, [0.32, 0.016, 0.08], 0x64748b, [0, 0.219, 0.48], id);
+  }
+
+  function createServerRack(): void {
+    const id: DeviceId = 'server';
+    const group = addDevice(id);
+    addBox(group, [1.2, 1.72, 0.72], 0x263445, [0, 0.87, 0], id);
+    addBox(group, [1.04, 1.55, 0.055], 0x101923, [0, 0.87, 0.39], id);
+
+    for (let rack = 0; rack < 3; rack += 1) {
+      const y = 0.34 + rack * 0.49;
+      addBox(group, [0.91, 0.37, 0.065], 0x394b5e, [0, y, 0.435], id);
+      addBox(group, [0.54, 0.035, 0.016], 0x17212b, [-0.1, y + 0.07, 0.477], id);
+      addBox(group, [0.68, 0.025, 0.016], 0x64748b, [-0.02, y - 0.04, 0.477], id);
+      addMesh(
+        group,
+        new SphereGeometry(0.045, 12, 8),
+        new MeshStandardMaterial({
+          color: rack === 1 ? 0xfbbf24 : 0x34d399,
+          emissive: rack === 1 ? 0xf59e0b : 0x10b981,
+          emissiveIntensity: 0.7,
+        }),
+        [0.32, y + 0.07, 0.49],
+        id,
+      );
+      addMesh(
+        group,
+        new SphereGeometry(0.035, 12, 8),
+        new MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.55 }),
+        [0.2, y + 0.07, 0.49],
+        id,
+      );
+    }
+  }
+
+  function createDatabase(): void {
+    const id: DeviceId = 'database';
+    const group = addDevice(id);
+    addBox(group, [1.36, 0.12, 0.9], 0x1b2b36, [0, 0.08, 0], id);
+
+    for (let layer = 0; layer < 3; layer += 1) {
+      const y = 0.36 + layer * 0.39;
+      addMesh(
+        group,
+        new CylinderGeometry(0.57, 0.57, 0.34, 32),
+        new MeshStandardMaterial({
+          color: layer === 1 ? 0x1d5962 : 0x21616a,
+          metalness: 0.32,
+          roughness: 0.36,
+          emissive: 0x064e55,
+          emissiveIntensity: 0.18,
+        }),
+        [0, y, 0],
+        id,
+      );
+      addMesh(
+        group,
+        new TorusGeometry(0.53, 0.025, 8, 32),
+        new MeshStandardMaterial({ color: 0x5eead4, emissive: 0x14b8a6, emissiveIntensity: 0.35 }),
+        [0, y + 0.17, 0],
+        id,
+      ).rotation.x = Math.PI / 2;
+    }
+  }
+
+  createAttackerLaptop();
+  createVictimPc();
+  createServerRack();
+  createDatabase();
+
+  const groundGeometry = new PlaneGeometry(9, 3.2);
+  const groundMaterial = new MeshStandardMaterial({
+    color: 0x111a22,
+    metalness: 0.16,
+    roughness: 0.78,
+  });
+  const ground = addMesh(scene, groundGeometry, groundMaterial, [0, -0.055, 0]);
+  ground.rotation.x = -Math.PI / 2;
+
+  const anchors: Record<DeviceId, Vector3> = {
+    attacker: new Vector3(devicePositions.attacker, 1.05, 0.52),
+    victim: new Vector3(devicePositions.victim, 1.55, 0.42),
+    server: new Vector3(devicePositions.server, 1.42, 0.5),
+    database: new Vector3(devicePositions.database, 1.38, 0.48),
+  };
 
   const raycaster = new Raycaster();
-  const pointer = new Vector2(-10, -10);
-  let pointerX = 0;
-  let pointerY = 0;
-  let pointerInside = false;
-  let pointerStartX = 0;
-  let pointerStartY = 0;
-  let pointerDown = false;
-  let hoveredIndex: number | null = null;
-  let selectedIndex: number | null = null;
-  let activeIndex: number | null = null;
-  let visible = false;
-  let disposed = false;
-  let animationFrame: number | undefined;
-  let lastFrameTime = 0;
+  const pointer = new Vector2();
+  let pointerDown: { x: number; y: number } | null = null;
+  let selectedDevice: DeviceId | null = null;
+  let activeScenario: VulnerabilityScenario = initialScenario;
+  let stepIndex = 0;
+  let patched = false;
+  let playbackTimer: number | undefined;
+  let flowPacket: Mesh | undefined;
+  let flowPoints: Vector3[] = [];
+  let flowLength = 0;
   let elapsed = 0;
+  let lastFrameTime = 0;
+  let animationFrame: number | undefined;
+  let inViewport = false;
+  let disposed = false;
 
-  function applyPreset(preset: GraphPreset) {
-    activePreset = preset;
-    nodes = preset.nodes;
-    positions = [];
-    baseColors = [];
-    nodeMesh.count = nodes.length;
+  function clearFlow(): void {
+    flowGroup.clear();
+    for (const geometry of dynamicGeometries) geometry.dispose();
+    for (const material of dynamicMaterials) material.dispose();
+    dynamicGeometries.clear();
+    dynamicMaterials.clear();
+    flowPacket = undefined;
+    flowPoints = [];
+    flowLength = 0;
+  }
 
-    nodes.forEach((node, index) => {
-      const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-      const y = 1 - (index / Math.max(nodes.length - 1, 1)) * 2;
-      const radius = Math.sqrt(Math.max(0, 1 - y * y));
-      const theta = goldenAngle * index;
-      point.set(Math.cos(theta) * radius * 3.2, y * 2.4, Math.sin(theta) * radius * 3.2);
-      positions.push(point.clone());
-
-      const color = new Color(severityColors[node.severity]);
-      baseColors.push(color);
-      nodeMesh.setColorAt(index, color);
-      transform.makeTranslation(point.x, point.y, point.z);
-      nodeMesh.setMatrixAt(index, transform);
-    });
-
-    nodeMesh.instanceMatrix.needsUpdate = true;
-    if (nodeMesh.instanceColor) nodeMesh.instanceColor.needsUpdate = true;
-    nodeMesh.computeBoundingSphere();
-    if (nodeMesh.boundingSphere) nodeMesh.boundingSphere.radius += 0.18;
-
-    const connectionPoints: Vector3[] = [];
-    for (let index = 0; index < positions.length; index += 1) {
-      const next = (index + 2) % positions.length;
-      if (index !== next) connectionPoints.push(positions[index], positions[next]);
+  function updateFlow(step: ScenarioStep): void {
+    clearFlow();
+    let route = [...step.path];
+    if (patched && step.blockAt) {
+      const blockIndex = route.indexOf(step.blockAt);
+      if (blockIndex >= 0) route = route.slice(0, blockIndex + 1);
     }
-    group.remove(connections);
-    connectionGeometry.dispose();
-    connectionGeometry = new BufferGeometry().setFromPoints(connectionPoints);
-    connections = new LineSegments(connectionGeometry, connectionMaterial);
-    group.add(connections);
 
-    selectedIndex = null;
-    hoveredIndex = null;
-    activeIndex = null;
-    pointerInside = false;
-    selector.value = preset.id;
-    tooltip.classList.add('hidden');
+    flowPoints = route.map((deviceId) => anchors[deviceId].clone());
+    for (let index = 1; index < flowPoints.length; index += 1) {
+      flowLength += flowPoints[index - 1].distanceTo(flowPoints[index]);
+    }
+
+    const color = patched ? 0x34d399 : 0xf87171;
+    if (flowPoints.length > 1) {
+      const geometry = new BufferGeometry().setFromPoints(flowPoints);
+      const material = new LineBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.92,
+      });
+      dynamicGeometries.add(geometry);
+      dynamicMaterials.add(material);
+      flowGroup.add(new Line(geometry, material));
+
+      const packetGeometry = new SphereGeometry(0.12, 16, 12);
+      const packetMaterial = new MeshBasicMaterial({ color });
+      dynamicGeometries.add(packetGeometry);
+      dynamicMaterials.add(packetMaterial);
+      flowPacket = new Mesh(packetGeometry, packetMaterial);
+      flowGroup.add(flowPacket);
+    }
+
+    if (patched && step.blockAt && anchors[step.blockAt]) {
+      const shieldGeometry = new OctahedronGeometry(0.3, 0);
+      const shieldMaterial = new MeshStandardMaterial({
+        color: 0x34d399,
+        emissive: 0x10b981,
+        emissiveIntensity: 0.8,
+        wireframe: true,
+      });
+      dynamicGeometries.add(shieldGeometry);
+      dynamicMaterials.add(shieldMaterial);
+      const shield = new Mesh(shieldGeometry, shieldMaterial);
+      shield.position.copy(anchors[step.blockAt]).add(new Vector3(0, 0.48, 0.25));
+      flowGroup.add(shield);
+      flowStatus.textContent = `Patched flow blocked at ${deviceLabels[step.blockAt]}. Simulation only; no request is sent.`;
+    } else if (patched) {
+      flowStatus.textContent = 'Safe input reaches the modeled entry point; no exploit packet is sent.';
+    } else {
+      flowStatus.textContent = 'Vulnerable path shown in red. All traffic and effects are simulated locally.';
+    }
   }
 
-  const resizeObserver = new ResizeObserver(resize);
-  const visibilityObserver = new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
-    updateAnimation();
-  });
+  function updateDeviceHighlight(step: ScenarioStep): void {
+    const pathDevices = new Set(step.path);
+    for (const [deviceId, group] of deviceGroups) {
+      const selected = selectedDevice === deviceId;
+      const onPath = pathDevices.has(deviceId);
+      group.scale.setScalar(selected ? 1.1 : onPath ? 1.035 : 1);
 
-  function resize() {
-    const width = wrap.clientWidth;
-    const height = wrap.clientHeight;
-    if (width <= 0 || height <= 0) return;
-
-    camera.aspect = width / height;
-    camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.25 : 1.75));
-    renderer.setSize(width, height, false);
+      for (const material of deviceMaterials.get(deviceId) ?? []) {
+        const base = baseEmissives.get(material);
+        if (!base) continue;
+        if (selected) {
+          material.emissive.setHex(0x34d399);
+          material.emissiveIntensity = 0.7;
+        } else if (onPath) {
+          material.emissive.setHex(patched ? 0x10b981 : 0xef4444);
+          material.emissiveIntensity = 0.34;
+        } else {
+          material.emissive.setHex(base.color);
+          material.emissiveIntensity = base.intensity;
+        }
+      }
+    }
   }
 
-  function setPointer(event: PointerEvent) {
+  function updateDevicePanel(): void {
+    if (!selectedDevice) {
+      deviceTitle.textContent = 'Select a device';
+      deviceRole.textContent = 'Click a miniature device to see its role in the current scenario.';
+      return;
+    }
+    deviceTitle.textContent = deviceLabels[selectedDevice];
+    deviceRole.textContent = activeScenario.roles[selectedDevice];
+  }
+
+  function currentStep(): ScenarioStep {
+    return activeScenario.steps[stepIndex];
+  }
+
+  function updatePanel(): void {
+    const step = currentStep();
+    stageLabel.textContent = `Stage ${stepIndex + 1} of 4 · ${step.stage}`;
+    stepTitle.textContent = step.title;
+    explanation.textContent = step.explanation;
+    codeMode.textContent = patched ? 'Patched control' : 'Vulnerable example · inert';
+    code.textContent = patched ? step.patchedSnippet : step.vulnerableSnippet;
+    takeaway.textContent = step.takeaway;
+    stepCount.textContent = `${activeScenario.label} · ${stepIndex + 1} / ${activeScenario.steps.length}`;
+    modeToggle.setAttribute('aria-pressed', String(patched));
+    modeToggle.textContent = patched ? 'Mode: Patched' : 'Mode: Vulnerable';
+    modeToggle.className = patched
+      ? 'rounded-md border border-emerald-400/50 bg-emerald-400/10 px-3 py-2 font-mono text-xs text-emerald-300 transition hover:bg-emerald-400/20'
+      : 'rounded-md border border-red-400/50 bg-red-400/10 px-3 py-2 font-mono text-xs text-red-300 transition hover:bg-red-400/20';
+    updateDevicePanel();
+    updateDeviceHighlight(step);
+    updateFlow(step);
+  }
+
+  function stopPlayback(): void {
+    if (playbackTimer !== undefined) {
+      window.clearInterval(playbackTimer);
+      playbackTimer = undefined;
+    }
+    playButton.textContent = 'Play';
+    playButton.setAttribute('aria-pressed', 'false');
+  }
+
+  function setStep(nextIndex: number): void {
+    stepIndex = (nextIndex + activeScenario.steps.length) % activeScenario.steps.length;
+    updatePanel();
+  }
+
+  function setScenario(scenarioId: string): void {
+    const nextScenario = vulnerabilityScenarios.find((scenario) => scenario.id === scenarioId);
+    if (!nextScenario) {
+      console.error('Unknown vulnerability scenario selected.');
+      selector.value = activeScenario.id;
+      return;
+    }
+    stopPlayback();
+    activeScenario = nextScenario;
+    stepIndex = 0;
+    selectedDevice = null;
+    updatePanel();
+  }
+
+  function setPointer(event: PointerEvent): void {
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-    pointerX = event.clientX - rect.left;
-    pointerY = event.clientY - rect.top;
   }
 
-  function updateActiveNode() {
-    const nextActive = hoveredIndex ?? selectedIndex;
-    if (nextActive === activeIndex) return;
-
-    if (activeIndex !== null) nodeMesh.setColorAt(activeIndex, baseColors[activeIndex]);
-    activeIndex = nextActive;
-    if (activeIndex !== null) {
-      nodeMesh.setColorAt(activeIndex, baseColors[activeIndex].clone().multiplyScalar(1.3));
-    }
-    if (nodeMesh.instanceColor) nodeMesh.instanceColor.needsUpdate = true;
-  }
-
-  function updateTooltip() {
-    const index = hoveredIndex ?? selectedIndex;
-    updateActiveNode();
-    if (index === null) {
-      tooltip.classList.add('hidden');
-      return;
-    }
-
-    const node = nodes[index];
-    tooltip.textContent = `${node.label} · ${node.severity}: ${node.description}`;
-    tooltip.classList.remove('hidden');
-    const rect = wrap.getBoundingClientRect();
-    const x = hoveredIndex !== null ? pointerX : rect.width / 2;
-    const y = hoveredIndex !== null ? pointerY : rect.height / 2;
-    tooltip.style.left = `${Math.max(12, Math.min(rect.width - 12, x))}px`;
-    tooltip.style.top = `${Math.max(56, Math.min(rect.height - 16, y - 12))}px`;
-  }
-
-  function onPointerMove(event: PointerEvent) {
+  function hitDevice(event: PointerEvent): DeviceId | null {
     setPointer(event);
-    pointerInside = true;
-    if (!pointerDown) canvas.classList.remove('cursor-grabbing');
-  }
-
-  function onPresetChange() {
-    const preset = presets.find((candidate) => candidate.id === selector.value);
-    if (!preset) {
-      console.error('Unable to select an unknown vulnerability graph preset.');
-      selector.value = activePreset.id;
-      return;
-    }
-    applyPreset(preset);
-  }
-
-  function onPointerDown(event: PointerEvent) {
-    pointerDown = true;
-    pointerStartX = event.clientX;
-    pointerStartY = event.clientY;
-    canvas.classList.add('cursor-grabbing');
-  }
-
-  function onPointerUp(event: PointerEvent) {
-    const wasClick =
-      pointerDown &&
-      Math.hypot(event.clientX - pointerStartX, event.clientY - pointerStartY) < 6;
-    pointerDown = false;
-    canvas.classList.remove('cursor-grabbing');
-    if (!wasClick) return;
-
-    setPointer(event);
-    pointerInside = true;
     raycaster.setFromCamera(pointer, camera);
-    const hit = raycaster.intersectObject(nodeMesh)[0];
-    const hitIndex = hit?.instanceId ?? null;
-    selectedIndex = hitIndex !== null && selectedIndex !== hitIndex ? hitIndex : null;
-    updateTooltip();
+    const hit = raycaster.intersectObjects([...deviceGroups.values()], true)[0];
+    let target: Object3D | null = hit?.object ?? null;
+    while (target) {
+      const id: unknown = target.userData.deviceId;
+      if (isDeviceId(id)) return id;
+      target = target.parent;
+    }
+    return null;
   }
 
-  function onPointerLeave() {
-    pointerInside = false;
-    pointerDown = false;
-    hoveredIndex = null;
-    if (selectedIndex === null) updateTooltip();
+  function onPointerMove(event: PointerEvent): void {
+    const hoveredDevice = hitDevice(event);
+    canvas.classList.toggle('cursor-pointer', hoveredDevice !== null);
+    canvas.classList.toggle('cursor-grab', hoveredDevice === null);
+  }
+
+  function onPointerDown(event: PointerEvent): void {
+    if (event.button !== 0) return;
+    pointerDown = { x: event.clientX, y: event.clientY };
+  }
+
+  function onPointerUp(event: PointerEvent): void {
+    if (event.button !== 0 || !pointerDown) return;
+    const wasClick = Math.hypot(event.clientX - pointerDown.x, event.clientY - pointerDown.y) < 6;
+    pointerDown = null;
+    if (!wasClick) return;
+    const hit = hitDevice(event);
+    selectedDevice = hit === selectedDevice ? null : hit;
+    updateDevicePanel();
+    updateDeviceHighlight(currentStep());
+  }
+
+  function onPointerLeave(): void {
+    pointerDown = null;
     canvas.classList.remove('cursor-pointer');
     canvas.classList.add('cursor-grab');
   }
 
-  function onKeyDown(event: KeyboardEvent) {
-    if (event.key === 'Escape') {
-      selectedIndex = null;
-      updateTooltip();
-      return;
+  function positionPacket(progress: number): void {
+    if (!flowPacket || flowPoints.length < 2 || flowLength <= 0) return;
+    let remaining = (progress % 1) * flowLength;
+    for (let index = 1; index < flowPoints.length; index += 1) {
+      const start = flowPoints[index - 1];
+      const end = flowPoints[index];
+      const segmentLength = start.distanceTo(end);
+      if (remaining <= segmentLength) {
+        flowPacket.position.copy(start).lerp(end, segmentLength === 0 ? 0 : remaining / segmentLength);
+        return;
+      }
+      remaining -= segmentLength;
     }
-
-    if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Enter'].includes(event.key)) return;
-    event.preventDefault();
-    const direction = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1;
-    if (event.key === 'Enter' && activeIndex !== null) {
-      selectedIndex = selectedIndex === activeIndex ? null : activeIndex;
-    } else {
-      const currentIndex = activeIndex ?? (direction > 0 ? -1 : 0);
-      selectedIndex = (currentIndex + direction + nodes.length) % nodes.length;
-    }
-    hoveredIndex = null;
-    pointerInside = false;
-    updateTooltip();
+    flowPacket.position.copy(flowPoints[flowPoints.length - 1]);
   }
 
-  function updateAnimation() {
-    const shouldRender = visible && document.visibilityState === 'visible' && !disposed;
-    if (shouldRender && animationFrame === undefined) {
+  function shouldAnimate(): boolean {
+    return inViewport && document.visibilityState === 'visible' && !disposed;
+  }
+
+  function syncAnimation(): void {
+    if (shouldAnimate() && animationFrame === undefined) {
       animationFrame = requestAnimationFrame(animate);
-    } else if (!shouldRender && animationFrame !== undefined) {
+    } else if (!shouldAnimate() && animationFrame !== undefined) {
       cancelAnimationFrame(animationFrame);
       animationFrame = undefined;
     }
   }
 
-  function animate(now: number) {
+  function animate(now: number): void {
     animationFrame = undefined;
-    if (!visible || document.visibilityState !== 'visible' || disposed) return;
+    if (!shouldAnimate()) return;
 
-    const frameInterval = 1000 / MAX_FPS;
-    if (now - lastFrameTime >= frameInterval) {
-      const delta = lastFrameTime === 0 ? frameInterval / 1000 : Math.min((now - lastFrameTime) / 1000, 0.1);
+    if (now - lastFrameTime >= 1000 / MAX_FPS) {
+      const delta = lastFrameTime === 0 ? 1 / MAX_FPS : Math.min((now - lastFrameTime) / 1000, 0.1);
       lastFrameTime = now;
       elapsed += delta;
       controls.update();
-
-      nodes.forEach((_, index) => {
-        const base = positions[index];
-        const bob = Math.sin(elapsed * 0.8 + index * 0.7) * 0.12;
-        const scale = index === activeIndex ? 1.18 : 1;
-        point.set(base.x, base.y + bob, base.z);
-        transform.makeScale(scale, scale, scale);
-        transform.setPosition(point);
-        nodeMesh.setMatrixAt(index, transform);
-      });
-      nodeMesh.instanceMatrix.needsUpdate = true;
-
-      hoveredIndex = null;
-      if (pointerInside) {
-        raycaster.setFromCamera(pointer, camera);
-        hoveredIndex = raycaster.intersectObject(nodeMesh)[0]?.instanceId ?? null;
-        canvas.classList.toggle('cursor-pointer', hoveredIndex !== null);
-        canvas.classList.toggle('cursor-grab', hoveredIndex === null);
-        updateTooltip();
-      } else if (selectedIndex !== null) {
-        updateTooltip();
-      }
-
+      positionPacket(elapsed * 0.42);
       renderer.render(scene, camera);
     }
     animationFrame = requestAnimationFrame(animate);
   }
 
-  function dispose() {
+  function resize(): void {
+    const width = wrap.clientWidth;
+    const height = wrap.clientHeight;
+    if (width <= 0 || height <= 0) return;
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
+    renderer.setSize(width, height, false);
+    controls.update();
+  }
+
+  function dispose(): void {
     if (disposed) return;
     disposed = true;
+    stopPlayback();
     if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
     resizeObserver.disconnect();
     visibilityObserver.disconnect();
     controls.dispose();
-    geometry.dispose();
-    material.dispose();
-    connectionGeometry.dispose();
-    connectionMaterial.dispose();
+    clearFlow();
+    for (const geometry of geometries) geometry.dispose();
+    for (const material of materials) material.dispose();
     renderer.dispose();
-    document.removeEventListener('visibilitychange', updateAnimation);
-    window.removeEventListener('pagehide', onPageHide);
-    selector.removeEventListener('change', onPresetChange);
+    selector.removeEventListener('change', onScenarioChange);
+    modeToggle.removeEventListener('click', onModeToggle);
+    previousButton.removeEventListener('click', onPrevious);
+    playButton.removeEventListener('click', onPlayPause);
+    nextButton.removeEventListener('click', onNext);
     canvas.removeEventListener('pointermove', onPointerMove);
     canvas.removeEventListener('pointerdown', onPointerDown);
     canvas.removeEventListener('pointerup', onPointerUp);
     canvas.removeEventListener('pointercancel', onPointerLeave);
     canvas.removeEventListener('pointerleave', onPointerLeave);
-    canvas.removeEventListener('keydown', onKeyDown);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    window.removeEventListener('pagehide', onPageHide);
   }
 
-  function onPageHide(event: PageTransitionEvent) {
+  function onScenarioChange(): void {
+    setScenario(selector.value);
+  }
+
+  function onModeToggle(): void {
+    patched = !patched;
+    updatePanel();
+  }
+
+  function onPrevious(): void {
+    setStep(stepIndex - 1);
+  }
+
+  function onNext(): void {
+    setStep(stepIndex + 1);
+  }
+
+  function onPlayPause(): void {
+    if (playbackTimer !== undefined) {
+      stopPlayback();
+      return;
+    }
+    playButton.textContent = 'Pause';
+    playButton.setAttribute('aria-pressed', 'true');
+    playbackTimer = window.setInterval(() => setStep(stepIndex + 1), 3600);
+  }
+
+  function onVisibilityChange(): void {
+    if (document.visibilityState !== 'visible') stopPlayback();
+    syncAnimation();
+  }
+
+  function onPageHide(event: PageTransitionEvent): void {
     if (!event.persisted) dispose();
   }
 
+  function createFlowGround(): void {
+    const floor = addMesh(
+      scene,
+      new PlaneGeometry(9, 3.2),
+      new MeshStandardMaterial({ color: 0x111a22, metalness: 0.16, roughness: 0.78 }),
+      [0, -0.055, 0],
+    );
+    floor.rotation.x = -Math.PI / 2;
+  }
+
+  const resizeObserver = new ResizeObserver(resize);
+  const visibilityObserver = new IntersectionObserver((entries) => {
+    inViewport = entries.some((entry) => entry.isIntersecting);
+    syncAnimation();
+  }, { rootMargin: '160px' });
+
+  createFlowGround();
   resizeObserver.observe(wrap);
   visibilityObserver.observe(wrap);
-  applyPreset(activePreset);
+  selector.addEventListener('change', onScenarioChange);
+  modeToggle.addEventListener('click', onModeToggle);
+  previousButton.addEventListener('click', onPrevious);
+  playButton.addEventListener('click', onPlayPause);
+  nextButton.addEventListener('click', onNext);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointerup', onPointerUp);
   canvas.addEventListener('pointercancel', onPointerLeave);
   canvas.addEventListener('pointerleave', onPointerLeave);
-  canvas.addEventListener('keydown', onKeyDown);
-  selector.addEventListener('change', onPresetChange);
-  document.addEventListener('visibilitychange', updateAnimation);
+  document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('pagehide', onPageHide);
+  updatePanel();
   resize();
+  syncAnimation();
 }

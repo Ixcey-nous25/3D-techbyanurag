@@ -1,7 +1,7 @@
 # 3D TechbyAnurag
 
-Standalone interactive 3D vulnerability graph, built with Astro, Tailwind CSS,
-and Three.js.
+Standalone interactive 3D walkthroughs of computer and browser vulnerabilities,
+built with Astro, Tailwind CSS, and Three.js.
 
 Live site: [https://visualize.techbyanurag.me](https://visualize.techbyanurag.me)
 
@@ -14,17 +14,21 @@ npm run build
 npx astro check
 ```
 
+## Walkthroughs and controls
+
+- Select DOM-based XSS, IDOR/BOLA, or CSRF and compare vulnerable with patched flow.
+- Use Prev, Play/Pause, and Next to step through the four-stage explanation.
+- Drag to orbit, scroll or pinch to zoom, right-drag to pan, and click a device
+  for its role in the selected scenario.
+
 ## Security and rendering
 
-- Graph data is allowlist-validated, length-bounded, and limited to 32 nodes.
-- Node labels, descriptions, and annotations are displayed with `textContent`; no HTML is
-  parsed from graph data.
-- GLTF/GLB loading and arbitrary remote model URLs are intentionally unsupported.
-  The page makes no cross-origin model requests.
-- The page's Content Security Policy restricts scripts, connections, frames, and
-  objects to reduce injection and unexpected network activity.
-- Nodes share instanced geometry, remain frustum-culled, and render at no more
-  than 30 frames per second. Rendering pauses while the graph is offscreen or
-  the browser tab is hidden.
-- Orbit controls, pointer annotations, and keyboard navigation support desktop
-  and mobile use.
+- Device models are procedural Three.js primitives; no external model assets or
+  cross-origin model requests are used.
+- Scenario text is rendered as text, and code examples are inert display-only
+  strings. No payloads run and no network requests or data changes are made.
+- The Content Security Policy restricts scripts, connections, frames, and
+  objects to the same origin.
+- Rendering is capped at 30 frames per second and pauses while the scene is
+  offscreen or the browser tab is hidden. Renderer resources are disposed when
+  the page is left.
