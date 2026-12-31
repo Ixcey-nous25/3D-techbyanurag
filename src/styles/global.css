@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  background: #050807;
+  color: #e2e8e4;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+html {
+  min-width: 320px;
+  scroll-behavior: smooth;
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  line-height: 1.5;
+}
+
+::selection {
+  color: #050807;
+  background: #34d399;
+}
+
+.grid-bg {
+  background-image:
+    linear-gradient(to right, rgb(52 211 153 / 4.5%) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(52 211 153 / 4.5%) 1px, transparent 1px);
+  background-size: 44px 44px;
+}

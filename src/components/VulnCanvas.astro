@@ -1,0 +1,134 @@
+---
+interface VulnerabilityNode {
+  id: string;
+  label: string;
+  severity: 'critical' | 'high' | 'medium' | 'low';
+  description: string;
+}
+
+interface Props {
+  nodes?: VulnerabilityNode[];
+}
+
+const defaultNodes: VulnerabilityNode[] = [
+  {
+    id: 'auth',
+    label: 'Auth bypass',
+    severity: 'critical',
+    description: 'Authentication checks do not consistently verify the expected identity.',
+  },
+  {
+    id: 'idor',
+    label: 'IDOR',
+    severity: 'high',
+    description: 'Object access is missing a reliable authorization check.',
+  },
+  {
+    id: 'xss',
+    label: 'Stored XSS',
+    severity: 'medium',
+    description: 'Untrusted content is stored and later rendered without safe encoding.',
+  },
+  {
+    id: 'rce',
+    label: 'RCE chain',
+    severity: 'critical',
+    description: 'A chain of weaknesses can cross a trust boundary into code execution.',
+  },
+  {
+    id: 'ssrf',
+    label: 'SSRF',
+    severity: 'high',
+    description: 'A server-side request path can reach unintended network destinations.',
+  },
+  {
+    id: 'ratelimit',
+    label: 'Rate-limit bypass',
+    severity: 'low',
+    description: 'Request controls can be avoided, enabling excessive automated traffic.',
+  },
+  {
+    id: 'saml',
+    label: 'SAML flaw',
+    severity: 'critical',
+    description: 'Federated identity assertions are not fully validated before use.',
+  },
+  {
+    id: 'traversal',
+    label: 'Path traversal',
+    severity: 'high',
+    description: 'An input path can escape its intended filesystem boundary.',
+  },
+];
+
+const { nodes = defaultNodes } = Astro.props;
+
+const severityStyles = {
+  critical: 'bg-red-400',
+  high: 'bg-amber-400',
+  medium: 'bg-cyan-400',
+  low: 'bg-emerald-400',
+} as const;
+---
+
+<section
+  id="vuln-canvas-wrap"
+  class="relative h-[min(68vh,620px)] min-h-[360px] w-full overflow-hidden rounded-xl border border-slate-800 bg-[#0a0f0d]"
+  aria-label="Interactive vulnerability graph"
+>
+  <canvas
+    id="vuln-canvas"
+    class="block h-full w-full touch-none cursor-grab"
+    data-nodes={JSON.stringify(nodes)}
+    tabindex="0"
+    aria-label="3D vulnerability graph. Use arrow keys to navigate nodes, Enter to select, and Escape to clear selection."
+    aria-describedby="vuln-instructions vuln-tooltip"
+  >
+    Interactive vulnerability graph. Refer to the node classifications below.
+  </canvas>
+
+  <p
+    id="vuln-instructions"
+    class="pointer-events-none absolute left-3 top-3 max-w-[calc(100%-1.5rem)] rounded bg-[#050807]/80 px-2 py-1 font-mono text-[10px] text-slate-400 sm:left-4 sm:top-4 sm:text-xs"
+  >
+    Drag to orbit · scroll or pinch to zoom · select a node for details
+  </p>
+
+  <div class="pointer-events-none absolute bottom-3 left-3 flex flex-wrap gap-x-3 gap-y-1 rounded bg-[#050807]/80 px-2 py-1.5 sm:bottom-4 sm:left-4 sm:gap-3">
+    {Object.entries(severityStyles).map(([name, color]) => (
+      <span class="inline-flex items-center gap-1.5 font-mono text-[10px] text-slate-400 sm:text-[11px]">
+        <span class={`h-2 w-2 rounded-full ${color}`} aria-hidden="true"></span>
+        {name}
+      </span>
+    ))}
+  </div>
+
+  <div
+    id="vuln-tooltip"
+    class="pointer-events-none absolute z-10 hidden max-w-[calc(100%-1.5rem)] -translate-x-1/2 -translate-y-full rounded-md border border-emerald-500/40 bg-[#050807]/95 px-3 py-1.5 font-mono text-xs text-emerald-300 shadow-lg"
+    role="status"
+    aria-live="polite"
+  >
+  </div>
+</section>
+
+<script>
+  const wrap = document.getElementById('vuln-canvas-wrap');
+  const canvas = document.getElementById('vuln-canvas') as HTMLCanvasElement | null;
+  const tooltip = document.getElementById('vuln-tooltip');
+
+  if (wrap && canvas && tooltip) {
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      void import('../scripts/vuln-canvas')
+        .then(({ mountVulnCanvas }) => mountVulnCanvas(wrap, canvas, tooltip))
+        .catch((error: unknown) => {
+          console.error('Unable to load the vulnerability graph.', error);
+          tooltip.textContent = 'Visualization failed to load.';
+          tooltip.classList.remove('hidden');
+        });
+    }, { rootMargin: '200px' });
+    observer.observe(wrap);
+  }
+</script>

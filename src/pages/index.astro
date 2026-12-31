@@ -1,0 +1,48 @@
+---
+import VulnCanvas from '../components/VulnCanvas.astro';
+import '../styles/global.css';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
+    <meta
+      name="description"
+      content="Explore an interactive 3D graph of vulnerability classes and severity."
+    />
+    <title>Vulnerability Graph — 3D TechbyAnurag</title>
+  </head>
+  <body class="bg-[#050807] text-slate-100 antialiased">
+    <main class="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-4 py-8 sm:px-6 sm:py-12">
+      <header class="mb-8 sm:mb-12">
+        <a
+          href="https://techbyanurag.me/"
+          class="font-mono text-xs text-emerald-300 transition hover:text-emerald-200"
+        >
+          &larr; Anurag.Network
+        </a>
+        <p class="mt-8 font-mono text-xs text-emerald-400">// interactive security research</p>
+        <h1 class="mt-2 text-3xl font-semibold tracking-tight sm:text-5xl">
+          Vulnerability <span class="text-emerald-300">graph</span>
+        </h1>
+        <p class="mt-4 max-w-2xl text-sm text-slate-400 sm:text-base">
+          Explore how vulnerability classes connect. Drag or use the controls to orbit,
+          scroll or pinch to zoom, and select a node to inspect its classification.
+        </p>
+      </header>
+
+      <VulnCanvas />
+
+      <footer class="mt-8 border-t border-slate-800 pt-4 font-mono text-xs text-slate-500">
+        A bounded, client-rendered visualization. No remote model assets or tracking requests.
+      </footer>
+    </main>
+  </body>
+</html>
