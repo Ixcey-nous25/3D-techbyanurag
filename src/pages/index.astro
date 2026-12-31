@@ -12,7 +12,7 @@ import '../styles/global.css';
     <meta name="color-scheme" content="dark" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
     />
     <script defer src="/scripts/page-transitions.js"></script>
     <meta
@@ -23,10 +23,11 @@ import '../styles/global.css';
     <title>Vulnerability Breakdowns — 3D TechbyAnurag</title>
   </head>
   <body class="bg-[#050807] text-slate-100 antialiased">
+    <canvas data-ambient-canvas aria-hidden="true"></canvas>
     <main class="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-4 py-8 sm:px-6 sm:py-12">
       <SiteHeader />
 
-      <section class="mb-8 sm:mb-12">
+      <section data-reveal="up" class="mb-8 sm:mb-12">
         <p class="mt-8 font-mono text-xs text-emerald-400">// interactive security research</p>
         <h1 class="mt-2 text-3xl font-semibold tracking-tight sm:text-5xl">
           Vulnerability <span class="text-emerald-300">breakdowns</span>
@@ -44,5 +45,7 @@ import '../styles/global.css';
       </footer>
     </main>
     <script defer src="/scripts/mobile-navigation.js"></script>
+    <script defer src="/scripts/ambient-background.js"></script>
+    <script defer src="/scripts/site-motion.js"></script>
   </body>
 </html>
