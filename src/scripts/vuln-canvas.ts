@@ -28,7 +28,14 @@ interface VulnerabilityNode {
   description: string;
 }
 
+interface GraphPreset {
+  id: string;
+  label: string;
+  nodes: VulnerabilityNode[];
+}
+
 const MAX_NODES = 32;
+const MAX_PRESETS = 3;
 const MAX_LABEL_LENGTH = 80;
 const MAX_DESCRIPTION_LENGTH = 240;
 const MAX_FPS = 30;
@@ -46,14 +53,13 @@ function isSeverity(value: unknown): value is Severity {
   );
 }
 
-function parseNodes(raw: string): VulnerabilityNode[] {
-  const parsed: unknown = JSON.parse(raw);
-  if (!Array.isArray(parsed) || parsed.length === 0 || parsed.length > MAX_NODES) {
+function validateNodes(value: unknown): VulnerabilityNode[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_NODES) {
     throw new Error(`Graph data must contain between 1 and ${MAX_NODES} nodes.`);
   }
 
   const ids = new Set<string>();
-  return parsed.map((entry: unknown, index: number) => {
+  return value.map((entry: unknown, index: number) => {
     if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
       throw new Error(`Graph node ${index + 1} must be an object.`);
     }
@@ -100,17 +106,70 @@ function parseNodes(raw: string): VulnerabilityNode[] {
   });
 }
 
-export function mountVulnCanvas(wrap: HTMLElement, canvas: HTMLCanvasElement, tooltip: HTMLElement) {
-  let nodes: VulnerabilityNode[];
+function parsePresets(raw: string): GraphPreset[] {
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed) || parsed.length < 2 || parsed.length > MAX_PRESETS) {
+    throw new Error(`Graph data must contain between 2 and ${MAX_PRESETS} presets.`);
+  }
+
+  const ids = new Set<string>();
+  return parsed.map((entry: unknown, index: number) => {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      throw new Error(`Graph preset ${index + 1} must be an object.`);
+    }
+
+    const record = entry as Record<string, unknown>;
+    const allowedKeys = ['id', 'label', 'nodes'];
+    if (
+      Object.keys(record).some((key) => !allowedKeys.includes(key)) ||
+      !allowedKeys.every((key) => Object.prototype.hasOwnProperty.call(record, key))
+    ) {
+      throw new Error(`Graph preset ${index + 1} has an invalid shape.`);
+    }
+
+    const { id, label, nodes } = record;
+    if (
+      typeof id !== 'string' ||
+      !/^[a-z0-9][a-z0-9_-]{0,39}$/i.test(id) ||
+      ids.has(id)
+    ) {
+      throw new Error(`Graph preset ${index + 1} has an invalid or duplicate ID.`);
+    }
+    if (
+      typeof label !== 'string' ||
+      label.trim().length === 0 ||
+      label.length > 50 ||
+      /[\u0000-\u001f\u007f]/.test(label)
+    ) {
+      throw new Error(`Graph preset ${index + 1} has an invalid label.`);
+    }
+
+    ids.add(id);
+    return { id, label: label.trim(), nodes: validateNodes(nodes) };
+  });
+}
+
+export function mountVulnCanvas(
+  wrap: HTMLElement,
+  canvas: HTMLCanvasElement,
+  tooltip: HTMLElement,
+  selector: HTMLSelectElement,
+) {
+  let presets: GraphPreset[];
+  let activePreset: GraphPreset;
   try {
-    nodes = parseNodes(canvas.dataset.nodes ?? '');
+    presets = parsePresets(canvas.dataset.presets ?? '');
+    const selectedPreset = presets.find((preset) => preset.id === selector.value);
+    if (!selectedPreset) throw new Error('The selected graph preset is not available.');
+    activePreset = selectedPreset;
   } catch (error) {
-    console.error('Unable to render the vulnerability graph: invalid graph data.', error);
+    console.error('Unable to render the vulnerability graph: invalid preset data.', error);
     tooltip.textContent = 'Visualization unavailable: invalid graph data.';
     tooltip.classList.remove('hidden');
     return;
   }
 
+  let nodes = activePreset.nodes;
   const scene = new Scene();
   const camera = new PerspectiveCamera(55, 1, 0.1, 100);
   camera.position.set(0, 0, 9);
@@ -133,48 +192,23 @@ export function mountVulnCanvas(wrap: HTMLElement, canvas: HTMLCanvasElement, to
     emissive: 0xffffff,
     emissiveIntensity: 0.55,
   });
-  const nodeMesh = new InstancedMesh(geometry, material, nodes.length);
+  const nodeMesh = new InstancedMesh(geometry, material, MAX_NODES);
+  nodeMesh.count = nodes.length;
   nodeMesh.frustumCulled = true;
 
-  const positions: Vector3[] = [];
-  const baseColors: Color[] = [];
+  let positions: Vector3[] = [];
+  let baseColors: Color[] = [];
   const transform = new Matrix4();
   const point = new Vector3();
-
-  nodes.forEach((node, index) => {
-    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-    const y = 1 - (index / Math.max(nodes.length - 1, 1)) * 2;
-    const radius = Math.sqrt(Math.max(0, 1 - y * y));
-    const theta = goldenAngle * index;
-    point.set(Math.cos(theta) * radius * 3.2, y * 2.4, Math.sin(theta) * radius * 3.2);
-    positions.push(point.clone());
-
-    const color = new Color(severityColors[node.severity]);
-    baseColors.push(color);
-    nodeMesh.setColorAt(index, color);
-    transform.makeTranslation(point.x, point.y, point.z);
-    nodeMesh.setMatrixAt(index, transform);
-  });
-
-  nodeMesh.instanceMatrix.needsUpdate = true;
-  if (nodeMesh.instanceColor) nodeMesh.instanceColor.needsUpdate = true;
-  nodeMesh.computeBoundingSphere();
-  if (nodeMesh.boundingSphere) nodeMesh.boundingSphere.radius += 0.18;
   group.add(nodeMesh);
 
-  const connectionPoints: Vector3[] = [];
-  for (let index = 0; index < positions.length; index += 1) {
-    const next = (index + 2) % positions.length;
-    if (index !== next) connectionPoints.push(positions[index], positions[next]);
-  }
-
-  const connectionGeometry = new BufferGeometry().setFromPoints(connectionPoints);
   const connectionMaterial = new LineBasicMaterial({
     color: 0x34d399,
     transparent: true,
     opacity: 0.22,
   });
-  const connections = new LineSegments(connectionGeometry, connectionMaterial);
+  let connectionGeometry = new BufferGeometry();
+  let connections = new LineSegments(connectionGeometry, connectionMaterial);
   group.add(connections);
 
   scene.add(new AmbientLight(0xffffff, 0.5));
@@ -198,6 +232,52 @@ export function mountVulnCanvas(wrap: HTMLElement, canvas: HTMLCanvasElement, to
   let animationFrame: number | undefined;
   let lastFrameTime = 0;
   let elapsed = 0;
+
+  function applyPreset(preset: GraphPreset) {
+    activePreset = preset;
+    nodes = preset.nodes;
+    positions = [];
+    baseColors = [];
+    nodeMesh.count = nodes.length;
+
+    nodes.forEach((node, index) => {
+      const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+      const y = 1 - (index / Math.max(nodes.length - 1, 1)) * 2;
+      const radius = Math.sqrt(Math.max(0, 1 - y * y));
+      const theta = goldenAngle * index;
+      point.set(Math.cos(theta) * radius * 3.2, y * 2.4, Math.sin(theta) * radius * 3.2);
+      positions.push(point.clone());
+
+      const color = new Color(severityColors[node.severity]);
+      baseColors.push(color);
+      nodeMesh.setColorAt(index, color);
+      transform.makeTranslation(point.x, point.y, point.z);
+      nodeMesh.setMatrixAt(index, transform);
+    });
+
+    nodeMesh.instanceMatrix.needsUpdate = true;
+    if (nodeMesh.instanceColor) nodeMesh.instanceColor.needsUpdate = true;
+    nodeMesh.computeBoundingSphere();
+    if (nodeMesh.boundingSphere) nodeMesh.boundingSphere.radius += 0.18;
+
+    const connectionPoints: Vector3[] = [];
+    for (let index = 0; index < positions.length; index += 1) {
+      const next = (index + 2) % positions.length;
+      if (index !== next) connectionPoints.push(positions[index], positions[next]);
+    }
+    group.remove(connections);
+    connectionGeometry.dispose();
+    connectionGeometry = new BufferGeometry().setFromPoints(connectionPoints);
+    connections = new LineSegments(connectionGeometry, connectionMaterial);
+    group.add(connections);
+
+    selectedIndex = null;
+    hoveredIndex = null;
+    activeIndex = null;
+    pointerInside = false;
+    selector.value = preset.id;
+    tooltip.classList.add('hidden');
+  }
 
   const resizeObserver = new ResizeObserver(resize);
   const visibilityObserver = new IntersectionObserver(([entry]) => {
@@ -259,6 +339,16 @@ export function mountVulnCanvas(wrap: HTMLElement, canvas: HTMLCanvasElement, to
     setPointer(event);
     pointerInside = true;
     if (!pointerDown) canvas.classList.remove('cursor-grabbing');
+  }
+
+  function onPresetChange() {
+    const preset = presets.find((candidate) => candidate.id === selector.value);
+    if (!preset) {
+      console.error('Unable to select an unknown vulnerability graph preset.');
+      selector.value = activePreset.id;
+      return;
+    }
+    applyPreset(preset);
   }
 
   function onPointerDown(event: PointerEvent) {
@@ -377,6 +467,7 @@ export function mountVulnCanvas(wrap: HTMLElement, canvas: HTMLCanvasElement, to
     renderer.dispose();
     document.removeEventListener('visibilitychange', updateAnimation);
     window.removeEventListener('pagehide', onPageHide);
+    selector.removeEventListener('change', onPresetChange);
     canvas.removeEventListener('pointermove', onPointerMove);
     canvas.removeEventListener('pointerdown', onPointerDown);
     canvas.removeEventListener('pointerup', onPointerUp);
@@ -391,12 +482,14 @@ export function mountVulnCanvas(wrap: HTMLElement, canvas: HTMLCanvasElement, to
 
   resizeObserver.observe(wrap);
   visibilityObserver.observe(wrap);
+  applyPreset(activePreset);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointerup', onPointerUp);
   canvas.addEventListener('pointercancel', onPointerLeave);
   canvas.addEventListener('pointerleave', onPointerLeave);
   canvas.addEventListener('keydown', onKeyDown);
+  selector.addEventListener('change', onPresetChange);
   document.addEventListener('visibilitychange', updateAnimation);
   window.addEventListener('pagehide', onPageHide);
   resize();

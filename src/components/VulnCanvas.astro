@@ -1,67 +1,42 @@
 ---
-interface VulnerabilityNode {
-  id: string;
-  label: string;
-  severity: 'critical' | 'high' | 'medium' | 'low';
-  description: string;
-}
-
-interface Props {
-  nodes?: VulnerabilityNode[];
-}
-
-const defaultNodes: VulnerabilityNode[] = [
+// DEMO_DATA: Replace these sample graph presets with reviewed visualization data.
+const demoPresets = [
   {
-    id: 'auth',
-    label: 'Auth bypass',
-    severity: 'critical',
-    description: 'Authentication checks do not consistently verify the expected identity.',
+    id: 'authorization',
+    label: 'API authorization',
+    nodes: [
+      { id: 'auth', label: 'Auth checks', severity: 'critical', description: 'Authentication is not consistently enforced at every API boundary.' },
+      { id: 'idor', label: 'Object access', severity: 'high', description: 'Object-level authorization is missing from selected resource paths.' },
+      { id: 'roles', label: 'Role mapping', severity: 'high', description: 'Role claims are mapped to permissions without a consistent policy check.' },
+      { id: 'session', label: 'Session expiry', severity: 'medium', description: 'Session invalidation does not reliably follow sensitive account changes.' },
+      { id: 'workflow', label: 'Workflow state', severity: 'medium', description: 'A state transition can be reached without the expected prior step.' },
+      { id: 'audit', label: 'Audit trail', severity: 'low', description: 'Security-relevant actions do not consistently create an audit record.' },
+    ],
   },
   {
-    id: 'idor',
-    label: 'IDOR',
-    severity: 'high',
-    description: 'Object access is missing a reliable authorization check.',
+    id: 'identity',
+    label: 'Federated identity',
+    nodes: [
+      { id: 'saml', label: 'Assertion trust', severity: 'critical', description: 'Federated assertions are not fully validated before acceptance.' },
+      { id: 'claims', label: 'Claim mapping', severity: 'high', description: 'Identity claims can be mapped to a broader account than intended.' },
+      { id: 'mfa', label: 'Step-up checks', severity: 'high', description: 'Sensitive actions do not consistently require a fresh authentication check.' },
+      { id: 'logout', label: 'Session logout', severity: 'medium', description: 'Single sign-out does not invalidate every active local session.' },
+      { id: 'provision', label: 'Provisioning', severity: 'low', description: 'Deprovisioned identities can remain in downstream access lists.' },
+    ],
   },
   {
-    id: 'xss',
-    label: 'Stored XSS',
-    severity: 'medium',
-    description: 'Untrusted content is stored and later rendered without safe encoding.',
-  },
-  {
-    id: 'rce',
-    label: 'RCE chain',
-    severity: 'critical',
-    description: 'A chain of weaknesses can cross a trust boundary into code execution.',
-  },
-  {
-    id: 'ssrf',
-    label: 'SSRF',
-    severity: 'high',
-    description: 'A server-side request path can reach unintended network destinations.',
-  },
-  {
-    id: 'ratelimit',
-    label: 'Rate-limit bypass',
-    severity: 'low',
-    description: 'Request controls can be avoided, enabling excessive automated traffic.',
-  },
-  {
-    id: 'saml',
-    label: 'SAML flaw',
-    severity: 'critical',
-    description: 'Federated identity assertions are not fully validated before use.',
-  },
-  {
-    id: 'traversal',
-    label: 'Path traversal',
-    severity: 'high',
-    description: 'An input path can escape its intended filesystem boundary.',
+    id: 'api-surface',
+    label: 'API exposure',
+    nodes: [
+      { id: 'ssrf', label: 'Outbound requests', severity: 'high', description: 'A server-side request path can reach destinations outside its intended scope.' },
+      { id: 'schema', label: 'Mass assignment', severity: 'high', description: 'Unexpected request fields can influence protected object properties.' },
+      { id: 'xss', label: 'Stored content', severity: 'medium', description: 'User-submitted content needs safe encoding at every rendering boundary.' },
+      { id: 'rate', label: 'Request limits', severity: 'low', description: 'Rate limits should be consistent across aliases and API versions.' },
+      { id: 'errors', label: 'Error responses', severity: 'low', description: 'Error messages can reveal implementation details not needed by clients.' },
+      { id: 'inventory', label: 'Endpoint inventory', severity: 'medium', description: 'Unmaintained API versions can keep obsolete functionality exposed.' },
+    ],
   },
 ];
-
-const { nodes = defaultNodes } = Astro.props;
 
 const severityStyles = {
   critical: 'bg-red-400',
@@ -76,10 +51,19 @@ const severityStyles = {
   class="relative h-[min(68vh,620px)] min-h-[360px] w-full overflow-hidden rounded-xl border border-slate-800 bg-[#0a0f0d]"
   aria-label="Interactive vulnerability graph"
 >
+  <div class="absolute right-3 top-3 z-10 sm:right-4 sm:top-4">
+    <label for="vuln-preset" class="sr-only">Choose a visualization preset</label>
+    <select
+      id="vuln-preset"
+      class="max-w-40 rounded-md border border-slate-700 bg-[#050807]/95 px-2 py-1.5 font-mono text-[10px] text-slate-200 outline-none focus:border-emerald-400 sm:max-w-none sm:text-xs"
+    >
+      {demoPresets.map((preset) => <option value={preset.id}>{preset.label}</option>)}
+    </select>
+  </div>
   <canvas
     id="vuln-canvas"
     class="block h-full w-full touch-none cursor-grab"
-    data-nodes={JSON.stringify(nodes)}
+    data-presets={JSON.stringify(demoPresets)}
     tabindex="0"
     aria-label="3D vulnerability graph. Use arrow keys to navigate nodes, Enter to select, and Escape to clear selection."
     aria-describedby="vuln-instructions vuln-tooltip"
@@ -116,13 +100,14 @@ const severityStyles = {
   const wrap = document.getElementById('vuln-canvas-wrap');
   const canvas = document.getElementById('vuln-canvas') as HTMLCanvasElement | null;
   const tooltip = document.getElementById('vuln-tooltip');
+  const selector = document.getElementById('vuln-preset') as HTMLSelectElement | null;
 
-  if (wrap && canvas && tooltip) {
+  if (wrap && canvas && tooltip && selector) {
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) return;
       observer.disconnect();
       void import('../scripts/vuln-canvas')
-        .then(({ mountVulnCanvas }) => mountVulnCanvas(wrap, canvas, tooltip))
+        .then(({ mountVulnCanvas }) => mountVulnCanvas(wrap, canvas, tooltip, selector))
         .catch((error: unknown) => {
           console.error('Unable to load the vulnerability graph.', error);
           tooltip.textContent = 'Visualization failed to load.';
