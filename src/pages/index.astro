@@ -2,6 +2,19 @@
 import VulnCanvas from '../components/VulnCanvas.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import '../styles/global.css';
+import '../styles/liquid-glass.css';
+
+const notesIndexEndpoint = import.meta.env.PUBLIC_ASK_NOTES_URL ?? '';
+const connectSources = new Set(["'self'"]);
+if (notesIndexEndpoint) {
+  const endpoint = new URL(notesIndexEndpoint);
+  const localEndpoint = endpoint.protocol === 'http:' &&
+    (endpoint.hostname === 'localhost' || endpoint.hostname === '127.0.0.1');
+  if ((endpoint.protocol !== 'https:' && !localEndpoint) || endpoint.username || endpoint.password) {
+    throw new Error('PUBLIC_ASK_NOTES_URL must be a credential-free HTTPS URL except for localhost testing.');
+  }
+  connectSources.add(endpoint.origin);
+}
 ---
 
 <!doctype html>
@@ -12,7 +25,7 @@ import '../styles/global.css';
     <meta name="color-scheme" content="dark" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+      content={`default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self' data:; connect-src ${[...connectSources].join(' ')}; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'`}
     />
     <script defer src="/scripts/page-transitions.js"></script>
     <meta
@@ -24,7 +37,7 @@ import '../styles/global.css';
   </head>
   <body class="bg-[#050807] text-slate-100 antialiased">
     <canvas data-ambient-canvas aria-hidden="true"></canvas>
-    <main class="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-4 py-8 sm:px-6 sm:py-12">
+    <main class="mx-auto flex min-h-screen w-full max-w-screen-2xl flex-col px-3 py-5 sm:px-6 sm:py-8">
       <SiteHeader />
 
       <section data-reveal="up" class="mb-8 sm:mb-12">
@@ -44,7 +57,6 @@ import '../styles/global.css';
         A bounded, client-rendered visualization. No remote model assets or tracking requests.
       </footer>
     </main>
-    <script defer src="/scripts/mobile-navigation.js"></script>
     <script defer src="/scripts/ambient-background.js"></script>
     <script defer src="/scripts/site-motion.js"></script>
   </body>

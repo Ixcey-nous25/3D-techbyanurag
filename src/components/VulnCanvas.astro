@@ -5,7 +5,7 @@ import { vulnerabilityScenarios } from '../data/vulnerability-scenarios';
 <section
   id="vuln-simulation"
   data-reveal="up"
-  class="grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(19rem,0.85fr)]"
+  class="cockpit-grid grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(19rem,0.85fr)]"
 >
   <div class="min-w-0 space-y-3">
     <div class="flex flex-wrap items-end justify-between gap-3">
@@ -13,7 +13,7 @@ import { vulnerabilityScenarios } from '../data/vulnerability-scenarios';
         Vulnerability scenario
         <select
           id="scenario-select"
-          class="min-w-52 rounded-md border border-slate-700 bg-[#050807] px-3 py-2 text-sm text-slate-100 outline-none focus:border-emerald-400"
+          class="cockpit-hud min-w-52 rounded-md border border-slate-700 px-3 py-2 text-sm text-slate-100 outline-none focus:border-emerald-400"
         >
           {vulnerabilityScenarios.map((scenario) => (
             <option value={scenario.id}>{scenario.label}</option>
@@ -32,7 +32,7 @@ import { vulnerabilityScenarios } from '../data/vulnerability-scenarios';
 
     <div
       id="vuln-canvas-wrap"
-      class="relative h-[min(58vh,560px)] min-h-[380px] w-full overflow-hidden rounded-xl border border-slate-800 bg-[#090e12]"
+      class="cockpit-stage relative h-[min(58vh,560px)] min-h-[380px] w-full overflow-hidden rounded-xl border border-slate-800 bg-[#090e12]"
       aria-label="Interactive miniature client and server environment"
     >
       <canvas
@@ -46,19 +46,19 @@ import { vulnerabilityScenarios } from '../data/vulnerability-scenarios';
       </canvas>
       <p
         id="canvas-instructions"
-        class="pointer-events-none absolute left-3 top-3 max-w-[calc(100%-1.5rem)] rounded bg-[#050807]/85 px-2 py-1 font-mono text-[10px] text-slate-400 sm:left-4 sm:top-4 sm:text-xs"
+        class="cockpit-hud pointer-events-none absolute left-3 top-3 max-w-[calc(100%-1.5rem)] rounded px-2 py-1 font-mono text-[10px] text-slate-400 sm:left-4 sm:top-4 sm:text-xs"
       >
         Drag to orbit · right-drag to pan · scroll or pinch to zoom · click a device
       </p>
       <p
         id="flow-status"
-        class="pointer-events-none absolute bottom-3 left-3 rounded bg-[#050807]/85 px-2 py-1 font-mono text-[10px] text-emerald-300 sm:bottom-4 sm:left-4 sm:text-xs"
+        class="cockpit-hud pointer-events-none absolute bottom-3 left-3 rounded px-2 py-1 font-mono text-[10px] text-emerald-300 sm:bottom-4 sm:left-4 sm:text-xs"
         role="status"
         aria-live="polite"
       >
         Simulated packet flow only. No requests are sent.
       </p>
-      <div class="pointer-events-none absolute bottom-3 right-3 flex gap-3 rounded bg-[#050807]/85 px-2 py-1.5 sm:bottom-4 sm:right-4">
+      <div class="cockpit-hud pointer-events-none absolute bottom-3 right-3 flex gap-3 rounded px-2 py-1.5 sm:bottom-4 sm:right-4">
         <span class="inline-flex items-center gap-1.5 font-mono text-[10px] text-red-300">
           <span class="h-2 w-2 rounded-full bg-red-400" aria-hidden="true"></span>
           vulnerable
@@ -70,7 +70,7 @@ import { vulnerabilityScenarios } from '../data/vulnerability-scenarios';
       </div>
     </div>
 
-    <div class="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950/70 p-2">
+    <div class="cockpit-hud flex items-center justify-between gap-3 rounded-lg border border-slate-800 p-2">
       <button
         id="prev-step"
         type="button"
@@ -99,7 +99,7 @@ import { vulnerabilityScenarios } from '../data/vulnerability-scenarios';
     </div>
   </div>
 
-  <aside class="flex min-w-0 flex-col gap-4 rounded-xl border border-slate-800 bg-slate-950/80 p-4 sm:p-5">
+  <aside class="breakdown-panel glass-card flex min-w-0 flex-col gap-4 rounded-xl border border-slate-800 p-4 sm:p-5">
     <div>
       <p id="step-stage" class="font-mono text-[11px] uppercase tracking-wider text-emerald-300"></p>
       <h2 id="step-title" class="mt-2 text-xl font-semibold text-slate-100" aria-live="polite"></h2>
@@ -134,6 +134,16 @@ import { vulnerabilityScenarios } from '../data/vulnerability-scenarios';
 
   if (!wrap || !canvas || !root || !flowStatus) {
     throw new Error('The vulnerability simulation markup is incomplete.');
+  }
+
+  const requestedScenario = new URLSearchParams(window.location.search).get('scenario');
+  if (
+    requestedScenario &&
+    Array.from(root.querySelectorAll<HTMLOptionElement>('#scenario-select option'))
+      .some((option) => option.value === requestedScenario)
+  ) {
+    const selector = root.querySelector<HTMLSelectElement>('#scenario-select');
+    if (selector) selector.value = requestedScenario;
   }
 
   const observer = new IntersectionObserver((entries) => {

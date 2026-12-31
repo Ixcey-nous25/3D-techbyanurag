@@ -27,8 +27,9 @@ npx astro check
   cross-origin model requests are used.
 - Scenario text is rendered as text, and code examples are inert display-only
   strings. No payloads run and no network requests or data changes are made.
-- The Content Security Policy restricts scripts, connections, frames, and
-  objects to the same origin.
+- The Content Security Policy restricts scripts, frames, and objects to the
+  same origin and permits only the configured `PUBLIC_ASK_NOTES_URL` connection
+  for shared published-note search.
 - Rendering is capped at 30 frames per second and pauses while the scene is
   offscreen or the browser tab is hidden. Renderer resources are disposed when
   the page is left.
