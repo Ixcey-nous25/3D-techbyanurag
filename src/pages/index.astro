@@ -1,6 +1,7 @@
 ---
 import VulnCanvas from '../components/VulnCanvas.astro';
 import SiteHeader from '../components/SiteHeader.astro';
+import SiteFooter from '../components/SiteFooter.astro';
 import '../styles/global.css';
 import '../styles/liquid-glass.css';
 
@@ -52,11 +53,11 @@ if (notesIndexEndpoint) {
   <body class="bg-[#050807] text-slate-100 antialiased">
     <canvas data-ambient-canvas aria-hidden="true"></canvas>
     <a href="#main-content" class="sr-only fixed left-4 top-4 z-[3000] rounded-md bg-emerald-400 px-4 py-3 text-slate-950 focus:not-sr-only">Skip to content</a>
-    <main id="main-content" class="mx-auto flex min-h-screen w-full max-w-screen-2xl flex-col px-3 py-5 sm:px-6 sm:py-8">
+    <main id="main-content" class="mx-auto flex min-h-screen w-full max-w-screen-2xl flex-col px-3 pb-5 pt-0 sm:px-6 sm:pb-8 sm:pt-0 md:pt-8">
       <SiteHeader />
 
       <section data-reveal="up" class="mb-8 sm:mb-12">
-        <p class="mt-8 font-mono text-xs text-emerald-400">// interactive security research</p>
+        <p class="mt-5 font-mono text-xs text-emerald-400 md:mt-8">// interactive security research</p>
         <h1 class="mt-2 text-3xl font-semibold tracking-tight sm:text-5xl">
           Vulnerability <span class="text-emerald-300">breakdowns</span>
         </h1>
@@ -68,10 +69,11 @@ if (notesIndexEndpoint) {
 
       <VulnCanvas />
 
-      <footer class="mt-8 flex flex-wrap border-t border-slate-800 pt-4 font-mono text-xs text-slate-400">
+      <p class="mt-8 border-t border-slate-800 pt-4 font-mono text-xs text-slate-400">
         A bounded, client-rendered visualization. No remote model assets or tracking requests.
-      </footer>
+      </p>
     </main>
+    <SiteFooter />
     <script defer src="/scripts/ambient-background.js"></script>
     <script defer src="/scripts/site-motion.js"></script>
   </body>
