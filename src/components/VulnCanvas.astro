@@ -32,6 +32,7 @@ import { vulnerabilityScenarios } from '../data/vulnerability-scenarios';
 
     <div
       id="vuln-canvas-wrap"
+      data-vuln-canvas-wrap
       class="cockpit-stage relative h-[min(58vh,560px)] min-h-[380px] w-full overflow-hidden rounded-xl border border-slate-800 bg-[#090e12]"
       aria-label="Interactive miniature client and server environment"
     >
@@ -50,6 +51,13 @@ import { vulnerabilityScenarios } from '../data/vulnerability-scenarios';
       >
         Drag to orbit · right-drag to pan · scroll or pinch to zoom · click a device
       </p>
+      <div data-webgl-fallback hidden class="webgl-fallback" role="status" aria-live="polite">
+        <div class="webgl-fallback-card">
+          <p class="font-mono text-xs uppercase tracking-wider text-amber-300">3D unavailable</p>
+          <p data-webgl-fallback-message class="mt-2 text-sm text-slate-200"></p>
+          <p class="mt-2 text-xs text-slate-400">Use the device controls below to inspect the model information.</p>
+        </div>
+      </div>
       <p
         id="flow-status"
         class="cockpit-hud pointer-events-none absolute bottom-3 left-3 rounded px-2 py-1 font-mono text-[10px] text-emerald-300 sm:bottom-4 sm:left-4 sm:text-xs"
@@ -69,6 +77,17 @@ import { vulnerabilityScenarios } from '../data/vulnerability-scenarios';
         </span>
       </div>
     </div>
+
+    <nav class="device-controls cockpit-hud" aria-label="Select a device in the simulation">
+      <p class="mb-2 font-mono text-xs text-slate-300">Simulation devices</p>
+      <div id="device-list" data-device-list class="flex flex-wrap gap-2" role="group" aria-describedby="device-keyboard-help">
+        <button type="button" data-device-id="attacker" aria-pressed="false" class="device-select">Attacker laptop</button>
+        <button type="button" data-device-id="victim" aria-pressed="false" class="device-select">Victim browser</button>
+        <button type="button" data-device-id="server" aria-pressed="false" class="device-select">Web server / API</button>
+        <button type="button" data-device-id="database" aria-pressed="false" class="device-select">Database</button>
+      </div>
+      <p id="device-keyboard-help" class="mt-2 text-xs text-slate-400">Tab to a device; use arrow keys to move, Enter or Space to inspect, and Escape to clear selection.</p>
+    </nav>
 
     <div class="cockpit-hud flex items-center justify-between gap-3 rounded-lg border border-slate-800 p-2">
       <button
@@ -107,7 +126,7 @@ import { vulnerabilityScenarios } from '../data/vulnerability-scenarios';
     </div>
 
     <div class="min-w-0">
-      <p id="code-mode" class="mb-1 font-mono text-[10px] uppercase tracking-wider text-slate-500"></p>
+      <p id="code-mode" class="mb-1 font-mono text-[10px] uppercase tracking-wider text-slate-400"></p>
       <pre class="max-h-44 overflow-auto rounded-lg border border-slate-800 bg-[#050807] p-3 text-xs leading-relaxed text-slate-200"><code id="step-code"></code></pre>
     </div>
 
@@ -117,44 +136,13 @@ import { vulnerabilityScenarios } from '../data/vulnerability-scenarios';
     </div>
 
     <div class="mt-auto border-t border-slate-800 pt-3">
-      <p class="font-mono text-[10px] uppercase tracking-wider text-slate-500">Selected device</p>
+      <p class="font-mono text-[10px] uppercase tracking-wider text-slate-400">Selected device</p>
       <h3 id="device-title" class="mt-1 font-semibold text-slate-100">Select a device</h3>
-      <p id="device-role" class="mt-1 text-sm leading-relaxed text-slate-400">
+      <p id="device-role" class="mt-1 text-sm leading-relaxed text-slate-400" aria-live="polite">
         Click a miniature device to see its role in the current scenario.
       </p>
     </div>
   </aside>
 </section>
 
-<script>
-  const wrap = document.getElementById('vuln-canvas-wrap');
-  const canvas = document.getElementById('vuln-canvas') as HTMLCanvasElement | null;
-  const root = document.getElementById('vuln-simulation');
-  const flowStatus = document.getElementById('flow-status');
-
-  if (!wrap || !canvas || !root || !flowStatus) {
-    throw new Error('The vulnerability simulation markup is incomplete.');
-  }
-
-  const requestedScenario = new URLSearchParams(window.location.search).get('scenario');
-  if (
-    requestedScenario &&
-    Array.from(root.querySelectorAll<HTMLOptionElement>('#scenario-select option'))
-      .some((option) => option.value === requestedScenario)
-  ) {
-    const selector = root.querySelector<HTMLSelectElement>('#scenario-select');
-    if (selector) selector.value = requestedScenario;
-  }
-
-  const observer = new IntersectionObserver((entries) => {
-    if (!entries.some((entry) => entry.isIntersecting)) return;
-    observer.disconnect();
-    void import('../scripts/vuln-canvas')
-      .then(({ mountVulnerabilitySimulation }) => mountVulnerabilitySimulation(root, wrap, canvas))
-      .catch((error: unknown) => {
-        console.error('Unable to load the vulnerability simulation.', error);
-        flowStatus.textContent = 'Visualization failed to load.';
-      });
-  }, { rootMargin: '200px' });
-  observer.observe(wrap);
-</script>
+<script src="../scripts/vuln-canvas-bootstrap.ts"></script>

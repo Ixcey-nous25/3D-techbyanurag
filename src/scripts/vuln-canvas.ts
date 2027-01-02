@@ -79,20 +79,106 @@ export function mountVulnerabilitySimulation(
   const stepCount = requireElement<HTMLElement>('step-count');
   const deviceTitle = requireElement<HTMLElement>('device-title');
   const deviceRole = requireElement<HTMLElement>('device-role');
+  const deviceList = requireElement<HTMLElement>('device-list');
+  const fallbackElement = root.querySelector<HTMLElement>('[data-webgl-fallback]');
+  const fallbackMessageElement = root.querySelector<HTMLElement>('[data-webgl-fallback-message]');
+  if (!fallbackElement || !fallbackMessageElement) throw new Error('The WebGL fallback markup is missing.');
+  const fallback: HTMLElement = fallbackElement;
+  const fallbackMessage: HTMLElement = fallbackMessageElement;
+  const deviceButtons = [...deviceList.querySelectorAll<HTMLButtonElement>('[data-device-id]')]
+    .filter((button) => isDeviceId(button.dataset.deviceId));
+  if (deviceButtons.length !== Object.keys(deviceLabels).length) {
+    throw new Error('The accessible device controls are incomplete.');
+  }
 
   const initialScenario = vulnerabilityScenarios.find((scenario) => scenario.id === selector.value);
   if (!initialScenario) throw new Error('The selected vulnerability scenario is unavailable.');
+  let selectedDevice: DeviceId | null = null;
+  let activeScenario: VulnerabilityScenario = initialScenario;
+  let stepIndex = 0;
+  let patched = false;
+  let playbackTimer: number | undefined;
+  let animationFrame: number | undefined;
+  let rendererReady = false;
+
+  function updateDevicePanel(): void {
+    for (const button of deviceButtons) {
+      button.setAttribute('aria-pressed', String(button.dataset.deviceId === selectedDevice));
+    }
+    if (!selectedDevice) {
+      deviceTitle.textContent = 'Select a device';
+      deviceRole.textContent = 'Choose a device to see its role in the current scenario.';
+      return;
+    }
+    deviceTitle.textContent = deviceLabels[selectedDevice];
+    deviceRole.textContent = activeScenario.roles[selectedDevice];
+  }
+
+  function setSelectedDevice(deviceId: DeviceId | null): void {
+    selectedDevice = deviceId;
+    updateDevicePanel();
+    if (rendererReady) updateDeviceHighlight(currentStep());
+  }
+
+  function activateFallback(message: string): void {
+    rendererReady = false;
+    wrap.dataset.webglFallback = 'true';
+    fallback.hidden = false;
+    fallbackMessage.textContent = message;
+    canvas.setAttribute('aria-hidden', 'true');
+    canvas.tabIndex = -1;
+    flowStatus.textContent = '3D rendering is unavailable. Use the accessible device controls to inspect the simulation.';
+    stopPlayback();
+    if (animationFrame !== undefined) {
+      cancelAnimationFrame(animationFrame);
+      animationFrame = undefined;
+    }
+    if (document.activeElement === canvas) deviceButtons[0]?.focus({ preventScroll: true });
+  }
+
+  const onDeviceButtonClick = (event: Event): void => {
+    const button = event.currentTarget;
+    if (!(button instanceof HTMLButtonElement) || !isDeviceId(button.dataset.deviceId)) return;
+    setSelectedDevice(button.dataset.deviceId);
+  };
+  const onDeviceListKeydown = (event: KeyboardEvent): void => {
+    const currentButton = event.target;
+    if (!(currentButton instanceof HTMLButtonElement) || !deviceButtons.includes(currentButton)) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      setSelectedDevice(null);
+      return;
+    }
+    const direction = ['ArrowRight', 'ArrowDown'].includes(event.key) ? 1
+      : ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1
+        : 0;
+    if (!direction) return;
+    event.preventDefault();
+    const currentIndex = deviceButtons.indexOf(currentButton);
+    const nextIndex = (currentIndex + direction + deviceButtons.length) % deviceButtons.length;
+    deviceButtons[nextIndex].focus();
+    deviceButtons[nextIndex].click();
+  };
+  deviceButtons.forEach((button) => button.addEventListener('click', onDeviceButtonClick));
+  deviceList.addEventListener('keydown', onDeviceListKeydown);
+  updateDevicePanel();
 
   const scene = new Scene();
   scene.background = new Color(0x090e12);
   const camera = new PerspectiveCamera(38, 1, 0.1, 60);
   camera.position.set(0, 6.2, 12.5);
 
-  const renderer = new WebGLRenderer({
-    canvas,
-    antialias: true,
-    powerPreference: 'low-power',
-  });
+  let renderer: WebGLRenderer;
+  try {
+    renderer = new WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'low-power',
+    });
+  } catch {
+    activateFallback('WebGL is disabled or unavailable in this browser.');
+    return;
+  }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
 
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -333,17 +419,11 @@ export function mountVulnerabilitySimulation(
   const raycaster = new Raycaster();
   const pointer = new Vector2();
   let pointerDown: { x: number; y: number } | null = null;
-  let selectedDevice: DeviceId | null = null;
-  let activeScenario: VulnerabilityScenario = initialScenario;
-  let stepIndex = 0;
-  let patched = false;
-  let playbackTimer: number | undefined;
   let flowPacket: Mesh | undefined;
   let flowPoints: Vector3[] = [];
   let flowLength = 0;
   let elapsed = 0;
   let lastFrameTime = 0;
-  let animationFrame: number | undefined;
   let inViewport = false;
   let disposed = false;
 
@@ -436,16 +516,6 @@ export function mountVulnerabilitySimulation(
     }
   }
 
-  function updateDevicePanel(): void {
-    if (!selectedDevice) {
-      deviceTitle.textContent = 'Select a device';
-      deviceRole.textContent = 'Click a miniature device to see its role in the current scenario.';
-      return;
-    }
-    deviceTitle.textContent = deviceLabels[selectedDevice];
-    deviceRole.textContent = activeScenario.roles[selectedDevice];
-  }
-
   function currentStep(): ScenarioStep {
     return activeScenario.steps[stepIndex];
   }
@@ -493,7 +563,7 @@ export function mountVulnerabilitySimulation(
     stopPlayback();
     activeScenario = nextScenario;
     stepIndex = 0;
-    selectedDevice = null;
+    setSelectedDevice(null);
     updatePanel();
   }
 
@@ -534,7 +604,7 @@ export function mountVulnerabilitySimulation(
     pointerDown = null;
     if (!wasClick) return;
     const hit = hitDevice(event);
-    selectedDevice = hit === selectedDevice ? null : hit;
+    setSelectedDevice(hit === selectedDevice ? null : hit);
     updateDevicePanel();
     updateDeviceHighlight(currentStep());
   }
@@ -543,6 +613,11 @@ export function mountVulnerabilitySimulation(
     pointerDown = null;
     canvas.classList.remove('cursor-pointer');
     canvas.classList.add('cursor-grab');
+  }
+
+  function onContextLost(event: Event): void {
+    event.preventDefault();
+    activateFallback('The WebGL context was lost. Reload the page to try the 3D view again.');
   }
 
   function positionPacket(progress: number): void {
@@ -562,7 +637,7 @@ export function mountVulnerabilitySimulation(
   }
 
   function shouldAnimate(): boolean {
-    return inViewport && document.visibilityState === 'visible' && !disposed;
+    return rendererReady && inViewport && document.visibilityState === 'visible' && !disposed;
   }
 
   function syncAnimation(): void {
@@ -584,12 +659,18 @@ export function mountVulnerabilitySimulation(
       elapsed += delta;
       controls.update();
       positionPacket(elapsed * 0.42);
-      renderer.render(scene, camera);
+      try {
+        renderer.render(scene, camera);
+      } catch {
+        activateFallback('3D rendering stopped unexpectedly. The device descriptions remain available.');
+        return;
+      }
     }
     animationFrame = requestAnimationFrame(animate);
   }
 
   function resize(): void {
+    if (!rendererReady) return;
     const width = wrap.clientWidth;
     const height = wrap.clientHeight;
     if (width <= 0 || height <= 0) return;
@@ -622,6 +703,9 @@ export function mountVulnerabilitySimulation(
     canvas.removeEventListener('pointerup', onPointerUp);
     canvas.removeEventListener('pointercancel', onPointerLeave);
     canvas.removeEventListener('pointerleave', onPointerLeave);
+    canvas.removeEventListener('webglcontextlost', onContextLost);
+    deviceButtons.forEach((button) => button.removeEventListener('click', onDeviceButtonClick));
+    deviceList.removeEventListener('keydown', onDeviceListKeydown);
     document.removeEventListener('visibilitychange', onVisibilityChange);
     window.removeEventListener('pagehide', onPageHide);
   }
@@ -691,8 +775,13 @@ export function mountVulnerabilitySimulation(
   canvas.addEventListener('pointerup', onPointerUp);
   canvas.addEventListener('pointercancel', onPointerLeave);
   canvas.addEventListener('pointerleave', onPointerLeave);
+  canvas.addEventListener('webglcontextlost', onContextLost);
   document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('pagehide', onPageHide);
+  rendererReady = true;
+  fallback.hidden = true;
+  canvas.removeAttribute('aria-hidden');
+  canvas.tabIndex = 0;
   updatePanel();
   resize();
   syncAnimation();
